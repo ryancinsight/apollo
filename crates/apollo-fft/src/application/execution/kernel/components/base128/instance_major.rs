@@ -378,8 +378,12 @@ where
             sink,
         };
     match plan.lane_width {
-        BaseLaneWidth::Four => hermes_simd::vectorize_lanes::<4, T, _>(kernel).unwrap_or(false),
-        BaseLaneWidth::Eight => hermes_simd::vectorize_lanes::<8, T, _>(kernel).unwrap_or(false),
+        BaseLaneWidth::Four => {
+            hermes_simd::vectorize_hardware_lanes::<4, T, _>(kernel).unwrap_or(false)
+        }
+        BaseLaneWidth::Eight => {
+            hermes_simd::vectorize_hardware_lanes::<8, T, _>(kernel).unwrap_or(false)
+        }
     }
 }
 
