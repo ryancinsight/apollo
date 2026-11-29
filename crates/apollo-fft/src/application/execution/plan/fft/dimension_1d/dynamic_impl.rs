@@ -524,7 +524,6 @@ impl<F: MixedRadixScalar<Complex = Complex<F>>> FftPlan1D<F> {
                 assign_winograd!(296);
                 assign_winograd!(363);
                 assign_winograd!(400);
-                assign_winograd!(484);
             }
             PlanStrategy::PowerOfTwo {
                 twiddle_fwd: fwd,
