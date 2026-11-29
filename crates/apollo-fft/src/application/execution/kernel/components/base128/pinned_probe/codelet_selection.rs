@@ -1,12 +1,10 @@
-//! The generated-codelet arm against the decomposition it displaces.
+//! Per-core timings for generated short DFTs and explicit decompositions.
 //!
-//! `use_generated_codelet_plan` routes 25 lengths to the short-Winograd
-//! codelets ahead of any composite decomposition, and nothing has ever checked
-//! that the codelet is the faster of the two. It is not always: n = 180
-//! measures 3.6x against `Composite([4, 3, 3, 5])`, while n = 96 measures
-//! faster than its composite order. This runs both routes over the same data
-//! for every length the predicate accepts, so the boundary is measured rather
-//! than assumed.
+//! Each scalar's short-Winograd policy can decline a length from the catalog.
+//! At accepted lengths with a comparison kernel, the probe checks both spectra
+//! on the same input, then times the short DFT and the selected composite or
+//! prime-factor kernel. These measurements cover individual kernels. Public
+//! plans can choose a different decomposition and reuse cached planning state.
 
 use crate::application::execution::kernel::benchmark_kernels::composite_forward_with_radices;
 use crate::application::execution::kernel::measurement_cores;
@@ -14,10 +12,10 @@ use crate::application::execution::kernel::mixed_radix::MixedRadixScalar;
 use apollo_bench::{BenchmarkCase, BenchmarkConfig, BenchmarkSuite};
 use hermes_simd::{ProcessorBinding, ProcessorIndex};
 
-/// Every length `use_generated_codelet_plan` accepts, in both scalar arms.
-const ACCEPTED: &[usize] = &[
+/// Lengths offered to the short DFT and decomposition kernels.
+const CANDIDATE_LENGTHS: &[usize] = &[
     72, 81, 96, 99, 108, 112, 120, 121, 126, 128, 144, 154, 168, 180, 189, 222, 242, 246, 259, 275,
-    280, 296, 363, 400, 484,
+    280, 296, 363, 400,
 ];
 
 /// Largest componentwise gap between two spectra, relative to the larger
@@ -67,20 +65,15 @@ where
     let arm_composite: &str = &format!("composite-{arm}");
     let arm_pfa: &str = &format!("pfa-{arm}");
 
-    for &n in ACCEPTED {
-        // The alternative is whatever `dispatch_inplace` reaches once the
-        // codelet declines, and it consults the static table before the cached
-        // one. Measuring the cached order for a length the static table
-        // answers would time a route the dispatcher never takes.
+    for &n in CANDIDATE_LENGTHS {
+        // Prefer the static radix order when both tables cover this length.
         let cached = cached_prime23_radices(n);
         let radices: Option<&[usize]> = match (static_prime23_radices(n), cached.as_deref()) {
             (Some(statik), _) => Some(statik),
             (None, Some(cached)) => Some(cached),
             (None, None) => None,
         };
-        // A length with a prime above 23 has no prime-2/3 composite; the
-        // dispatcher answers it from the coprime tables instead, so that is the
-        // arm to compare against for 222, 246, 259 and 296.
+        // Look up coprime factors for the prime-factor comparison kernel.
         let coprime = radices.and(None).or_else(|| {
             static_coprime_factors(n)
                 .or_else(|| (n > 64).then(|| cached_coprime_factors(n)).flatten())
@@ -149,7 +142,7 @@ where
 }
 
 #[test]
-#[ignore = "measurement instrument for the codelet-selection boundary"]
+#[ignore = "times short DFTs and decomposition kernels on selected cores"]
 fn codelet_selection_by_core_type() {
     // A debug build measures unoptimized code, which cannot answer a question
     // about which route is faster. Refuse rather than report a misleading
@@ -189,11 +182,8 @@ fn codelet_selection_by_core_type() {
 }
 
 #[test]
-#[ignore = "measurement instrument for the codelet-selection boundary (f64)"]
+#[ignore = "times short DFTs and decomposition kernels on selected cores"]
 fn codelet_selection_f64_by_core_type() {
-    // The f64 arm carries its own copy of the accepted list, so its boundary is
-    // its own question: the codelet's cost relative to a composite pass differs
-    // with the scalar width. Separate test, separate runner budget.
     // A debug build measures unoptimized code, which cannot answer a question
     // about which route is faster. Refuse rather than report a misleading
     // number: apollo defines no `[profile.test]`, so a plain `cargo nextest

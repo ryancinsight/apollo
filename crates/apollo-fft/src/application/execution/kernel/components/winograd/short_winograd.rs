@@ -1,7 +1,7 @@
 //! `ShortWinogradScalar` trait — short-DFT codelet dispatch for small primes.
 //!
 //! This trait extends `WinogradScalar` with per-size DFT methods for canonical
-//! Winograd short-DFT sizes (2..=53, plus composite codelets up to 484).
+//! Winograd short-DFT sizes (2..=53, plus composite codelets up to 400).
 //!
 //! Canonical definition lives here in the `components::winograd` hierarchy
 //! next to its parent trait `WinogradScalar`, following deep-vertical SSOT.

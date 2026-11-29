@@ -11,7 +11,7 @@
 //! - `gather_unroll8` — 8-way perm gather for larger factors in md-worst GT.
 //! - `dft` submodule: canonical small DFT-N codelets (dft2/3/4/5/7/8 + array
 //!   variants with fused normalize) AND re-exports of composite DFTs
-//!   (dft6/9/10/... up to dft484) from winograd/composite/. Single source
+//!   (dft6/9/10/... up to dft400) from winograd/composite/. Single source
 //!   for all small-DFT lookups — winograd, GT cook_toom, rader pairs,
 //!   radix-composite, ShortDft dispatch.
 

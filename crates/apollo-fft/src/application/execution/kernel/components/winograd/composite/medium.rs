@@ -28,7 +28,6 @@ apollo_fft_macros::generate_winograd_composites! {
         (12, 12), // dft144_impl
         (14, 12), // dft168_impl
         (21, 9),  // dft189_impl
-        (22, 22), // dft484_impl
     ],
     pp_pairs: [],
 }
