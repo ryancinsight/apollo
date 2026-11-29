@@ -3,12 +3,12 @@
 //! Every other strategy in this crate needs `n` to have a shape — a power of
 //! two, a factorization over the supported radices, a coprime split, or
 //! primality for Rader. Bluestein needs nothing: it re-expresses the transform
-//! as a convolution, and the convolution runs at a padded power-of-two length
-//! that is always available. That makes it the correct terminal route for the
-//! lengths every shaped strategy declines.
+//! as a convolution, and the convolution runs at a padded 7-smooth length
+//! that always has a shaped route of its own. That makes it the correct
+//! terminal route for the lengths every shaped strategy declines.
 //!
 //! It is the terminal route, not a preferred one. It costs three
-//! power-of-two transforms at `p >= 2n - 1` plus two chirp multiplies, so any
+//! transforms at `p >= 2n - 1` plus two chirp multiplies, so any
 //! strategy that applies is faster and is selected first.
 //!
 //! # Derivation
@@ -24,9 +24,9 @@
 //! ```
 //!
 //! The sum is a convolution of `a[j] = x[j] * c(j)` with `conj(c)`. Evaluating
-//! it as a cyclic convolution at length `p = next_pow2(2n - 1)` leaves the
-//! wrap-around region zero, so the cyclic result equals the linear one over
-//! the `n` outputs that are read.
+//! it as a cyclic convolution at length `p = next_seven_smooth(2n - 1)` leaves
+//! the wrap-around region zero, so the cyclic result equals the linear one
+//! over the `n` outputs that are read.
 //!
 //! # Why the chirp is reduced modulo `2n`
 //!
@@ -47,6 +47,7 @@
 //! route builds them per call.
 
 use crate::application::execution::kernel::mixed_radix::MixedRadixScalar;
+use crate::application::execution::kernel::radix_shape::{is_seven_smooth, next_seven_smooth};
 use crate::application::execution::plan::fft::dimension_1d::FftPlan1D;
 use crate::domain::metadata::shape::Shape1D;
 use eunomia::Complex;
@@ -74,11 +75,16 @@ impl<F: MixedRadixScalar<Complex = Complex<F>>> ChirpTables<F> {
     /// The tables for `n > 1` in direction `INVERSE`.
     pub(crate) fn new<const INVERSE: bool>(n: usize) -> Self {
         debug_assert!(n > 1);
-        let p = (2 * n - 1).next_power_of_two();
-        // The convolution is evaluated at `p`, so `p` must be a length the
-        // power-of-two path serves directly. If it were not,
-        // `dispatch_inplace` could route back here and recurse.
-        debug_assert!(p.is_power_of_two() && p >= 2 * n - 1);
+        let p = next_seven_smooth(2 * n - 1);
+        // The convolution is evaluated at `p`, so `p` must be a length
+        // whose own plan never routes back here: a 7-smooth length always
+        // selects a shaped route (power-of-two, composite, or a short
+        // Winograd codelet for the small primes), never Bluestein, so the
+        // inner plan cannot recurse. Padding to the next 7-smooth length
+        // instead of the next power of two shrinks the pad from up to
+        // `4n - 2` to the small gap over `2n - 1` (round 2: at n = 10007
+        // scale, 20160 in place of 32768).
+        debug_assert!(is_seven_smooth(p) && p >= 2 * n - 1);
         let sign = if INVERSE { 1.0_f64 } else { -1.0_f64 };
         // `1/p` undoes the unnormalized inverse transform; `1/n` is the
         // caller's normalization. Folding both into the output chirp keeps
@@ -177,8 +183,8 @@ pub(crate) fn bluestein_fft<
 }
 
 /// Transform `data` in place through prepared `tables` of its length and
-/// direction: two power-of-two transforms at `p` over the thread's
-/// Bluestein scratch, no allocation once that role is warm.
+/// direction: two transforms at `p` over the thread's Bluestein scratch,
+/// no allocation once that role is warm.
 pub(crate) fn bluestein_with<
     F: MixedRadixScalar<Complex = Complex<F>>,
     const INVERSE: bool,
@@ -224,7 +230,7 @@ mod tests {
     #[test]
     fn the_padded_route_is_owned_by_the_chirp_tables() {
         for n in [5usize, 11, 97, 361, 20_000] {
-            let padded = (2 * n - 1).next_power_of_two();
+            let padded = next_seven_smooth(2 * n - 1);
             let tables = ChirpTables::<f64>::new::<false>(n);
             assert_eq!(
                 tables.kernel_spectrum.len(),

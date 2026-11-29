@@ -73,8 +73,43 @@ declare_cache_store! {
     global_reduced: TWIDDLE_INV_REDUCED_CACHE,
 }
 
-/// Per-thread weak handles to power-of-two tables, indexed by `log2 n`.
-pub(crate) struct Pow2Tables<C>(RefCell<[Option<Weak<[C]>>; 32]>);
+/// Per-thread handles to power-of-two tables, indexed by `log2 n`.
+///
+/// # Retention policy (round 2)
+///
+/// The general maps and the global cache retain only weak references:
+/// ownership is the caller's, and a transient fetch that retains nothing
+/// rebuilds the table on every call (measured at pad 512: a 15 us rebuild
+/// against a ~1.3 us transform; at pad 32768, ~0.94 ms). These slots are
+/// the bounded exception. A slot holds its table **strongly** while the
+/// table is at most [`STRONG_POW2_TABLE_MAX_BYTES`] bytes, and weakly
+/// above that, so the retention is capped by construction:
+///
+/// - per table: 512 KiB (f64 tables up to n = 32768, f32 to n = 65536);
+/// - per direction and scalar: the geometric sum over admissible slots
+///   is under ~1 MiB;
+/// - per thread, all four slot sets together: under ~4 MiB worst case,
+///   and in practice only the sizes the thread actually requested.
+///
+/// Eviction is slot replacement (one table per `log2 n`) and thread
+/// exit, which drops the thread-locals. There is deliberately no strong
+/// retention in the global map or the general thread-local maps: their
+/// key space is unbounded, so a strong entry there could not carry this
+/// bound. Tables above the cap keep the weak contract — they die with
+/// their last owner and rebuild identically (see the tests).
+pub(crate) struct Pow2Tables<C>(RefCell<[Option<Pow2Slot<C>>; 32]>);
+
+/// One power-of-two slot entry: strong while the table is under the
+/// retention cap, weak above it.
+enum Pow2Slot<C> {
+    Strong(Arc<[C]>),
+    Weak(Weak<[C]>),
+}
+
+/// Byte cap for strong retention of one power-of-two twiddle table.
+/// A table for `n` holds `n - 1` entries, so this admits f64 tables to
+/// n = 32768 (524,272 bytes) and f32 tables to n = 65536.
+const STRONG_POW2_TABLE_MAX_BYTES: usize = 512 * 1024;
 
 /// The thread-local twiddle slots one transform direction of one element owns.
 ///
@@ -127,14 +162,23 @@ pub(crate) trait TwiddleStore: TwiddleFwdStore + TwiddleInvStore {
 
 #[inline]
 fn slot_get_pow2<C>(keys: &TwiddleSlotKeys<C>, idx: usize) -> Option<Arc<[C]>> {
-    keys.pow2
-        .with(|c| c.0.borrow()[idx].as_ref().and_then(Weak::upgrade))
+    keys.pow2.with(|c| {
+        c.0.borrow()[idx].as_ref().and_then(|slot| match slot {
+            Pow2Slot::Strong(table) => Some(Arc::clone(table)),
+            Pow2Slot::Weak(table) => table.upgrade(),
+        })
+    })
 }
 
 #[inline]
 fn slot_insert_pow2<C>(keys: &TwiddleSlotKeys<C>, idx: usize, v: Arc<[C]>) {
+    let slot = if v.len() * std::mem::size_of::<C>() <= STRONG_POW2_TABLE_MAX_BYTES {
+        Pow2Slot::Strong(v)
+    } else {
+        Pow2Slot::Weak(Arc::downgrade(&v))
+    };
     keys.pow2.with(|c| {
-        c.0.borrow_mut()[idx] = Some(Arc::downgrade(&v));
+        c.0.borrow_mut()[idx] = Some(slot);
     });
 }
 
@@ -288,10 +332,14 @@ mod tests {
 
     #[test]
     fn borrowed_access_is_tied_to_a_live_owner() {
-        let forward = cached_twiddle_fwd::<Complex64>(64);
+        // A table above the strong-retention cap lives in a weak slot,
+        // exactly like the general maps: it dies with its last owner.
+        // (The table builder serves power-of-two lengths only, so the
+        // weak contract is exercised at 2^18, over the 512 KiB cap.)
+        let forward = cached_twiddle_fwd::<Complex64>(1 << 18);
         let released_forward = Arc::downgrade(&forward);
         let expected_forward = forward[7];
-        let observed_forward = with_twiddle_fwd::<Complex64, _>(64, |table| {
+        let observed_forward = with_twiddle_fwd::<Complex64, _>(1 << 18, |table| {
             assert_eq!(table.as_ptr(), forward.as_ptr());
             table[7]
         });
@@ -299,19 +347,36 @@ mod tests {
         drop(forward);
         assert!(released_forward.upgrade().is_none());
         assert_eq!(
-            with_twiddle_fwd::<Complex64, _>(64, |table| table[7]),
+            with_twiddle_fwd::<Complex64, _>(1 << 18, |table| table[7]),
             expected_forward,
             "a stale weak index must rebuild the same table"
         );
 
-        let inverse = cached_twiddle_inv::<Complex64>(32);
+        let inverse = cached_twiddle_inv::<Complex64>(1 << 18);
         let released_inverse = Arc::downgrade(&inverse);
         let expected_inverse = inverse[11];
         assert_eq!(
-            with_twiddle_inv::<Complex64, _>(32, |table| table[11]),
+            with_twiddle_inv::<Complex64, _>(1 << 18, |table| table[11]),
             expected_inverse
         );
         drop(inverse);
         assert!(released_inverse.upgrade().is_none());
+    }
+
+    #[test]
+    fn pow2_slots_strongly_retain_small_tables_only() {
+        // Under the byte cap the slot keeps the table alive after the
+        // fetching owner drops: a later fetch returns the same allocation
+        // instead of rebuilding.
+        let forward = cached_twiddle_fwd::<Complex64>(64);
+        let released_forward = Arc::downgrade(&forward);
+        let ptr = forward.as_ptr();
+        let expected_forward = forward[7];
+        drop(forward);
+        let retained = released_forward
+            .upgrade()
+            .expect("a small PoT table is strongly retained by its slot");
+        assert_eq!(retained.as_ptr(), ptr);
+        assert_eq!(retained[7], expected_forward);
     }
 }

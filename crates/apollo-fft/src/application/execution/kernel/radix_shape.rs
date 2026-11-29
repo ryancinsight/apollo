@@ -165,6 +165,19 @@ pub(crate) fn is_seven_smooth(mut n: usize) -> bool {
     n == 1
 }
 
+/// The smallest 7-smooth integer `>= min_val`: the Bluestein pad rule.
+/// Every prime factor of the result is at most seven, hence inside the
+/// composite radix set, so a transform at the padded length always has a
+/// shaped route — and the pad overshoots `min_val` only by the small gap
+/// to the next 7-smooth number instead of up to 2x for a power of two.
+pub(crate) fn next_seven_smooth(min_val: usize) -> usize {
+    let mut candidate = min_val.max(1);
+    while !is_seven_smooth(candidate) {
+        candidate += 1;
+    }
+    candidate
+}
+
 pub(crate) fn is_prime23_smooth(mut n: usize) -> bool {
     if n == 0 {
         return false;

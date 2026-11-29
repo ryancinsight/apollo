@@ -360,7 +360,14 @@ impl MixedRadixScalar for f64 {
     const COMPOSITE_RADICES_200: &'static [usize] = &[4, 5, 5, 2];
     const FORCE_COMPOSITE_63: bool = false;
     const FORCE_COMPOSITE_72: bool = false;
-    const BLUESTEIN_PAD_POWER_OF_TWO: bool = true;
+    // 7-smooth pads: since the Rader-Bluestein convolution runs its pad
+    // transforms through an owned pad plan (round 2), the composite
+    // routes serve the smaller smooth pads at full speed, and the pad
+    // overshoot over `2m - 1` drops from up to 2x to the next-7-smooth
+    // gap (pad 32768 -> 20160 at n = 10007). f32 keeps power-of-two
+    // pads: its convolution tradeoffs were measured on the direct
+    // Stockham body (see the trait documentation).
+    const BLUESTEIN_PAD_POWER_OF_TWO: bool = false;
 
     type Complex = Complex64;
 
