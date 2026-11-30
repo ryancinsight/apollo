@@ -94,31 +94,31 @@ fn sweep_lengths() -> Vec<usize> {
 fn main() {
     let out_path = std::env::var("APOLLO_SWEEP_CSV").unwrap_or_else(|_| "length_sweep.csv".into());
     let mut out = std::fs::File::create(&out_path).expect("create CSV output");
-    writeln!(out, "scalar,n,plan_ns,fwd_ns,inv_ns").unwrap();
+    writeln!(out, "scalar,n,plan_ns,fwd_ns,inv_ns").expect("write CSV header");
 
     for &n in &sweep_lengths() {
         // f64, all lengths.
         let t0 = Instant::now();
-        let plan = FftPlan1D::<f64>::new(Shape1D::new(n).unwrap());
+        let plan = FftPlan1D::<f64>::new(Shape1D::new(n).expect("sweep lengths are >= 2"));
         let plan_ns = t0.elapsed().as_nanos() as u64;
         let x = signal64(n);
         let mut buf = x.clone();
         let fwd_ns = time_reps(|| plan.forward_complex_slice_inplace(&mut buf));
         let mut buf2 = buf.clone();
         let inv_ns = time_reps(|| plan.inverse_complex_slice_inplace(&mut buf2));
-        writeln!(out, "f64,{n},{plan_ns},{fwd_ns},{inv_ns}").unwrap();
+        writeln!(out, "f64,{n},{plan_ns},{fwd_ns},{inv_ns}").expect("write CSV row");
 
         // f32, dense band only.
         if n <= 1024 {
             let t0 = Instant::now();
-            let plan32 = FftPlan1D::<f32>::new(Shape1D::new(n).unwrap());
+            let plan32 = FftPlan1D::<f32>::new(Shape1D::new(n).expect("sweep lengths are >= 2"));
             let plan_ns = t0.elapsed().as_nanos() as u64;
             let x32 = signal32(n);
             let mut buf32 = x32.clone();
             let fwd_ns = time_reps(|| plan32.forward_complex_slice_inplace(&mut buf32));
             let mut buf32b = buf32.clone();
             let inv_ns = time_reps(|| plan32.inverse_complex_slice_inplace(&mut buf32b));
-            writeln!(out, "f32,{n},{plan_ns},{fwd_ns},{inv_ns}").unwrap();
+            writeln!(out, "f32,{n},{plan_ns},{fwd_ns},{inv_ns}").expect("write CSV row");
         }
         if n % 64 == 0 {
             eprintln!("swept n={n}");

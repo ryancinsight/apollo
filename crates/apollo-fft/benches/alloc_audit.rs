@@ -64,7 +64,7 @@ fn audit_1d(route: &str, n: usize) {
     // direction: lazy tables and thread-local scratch still building) and
     // warm (two further runs of the same direction).
     reset();
-    let plan = FftPlan1D::<f64>::new(Shape1D::new(n).unwrap());
+    let plan = FftPlan1D::<f64>::new(Shape1D::new(n).expect("audit lengths are >= 2"));
     let (pc, pb) = reset();
     let mut buf = sig(n);
     plan.forward_complex_slice_inplace(&mut buf);
@@ -98,7 +98,7 @@ fn main() {
 
     // ND plans.
     reset();
-    let plan2 = FftPlan2D::<f64>::new(Shape2D::new(64, 64).unwrap());
+    let plan2 = FftPlan2D::<f64>::new(Shape2D::new(64, 64).expect("fixed 64x64 grid"));
     let (pc, pb) = reset();
     let mut buf2 = leto::Array2::from_shape_fn([64, 64], |[i, j]| {
         let t = (i * 64 + j) as f64;
@@ -113,7 +113,7 @@ fn main() {
     std::hint::black_box(&plan2);
 
     reset();
-    let plan3 = FftPlan3D::<f64>::new(Shape3D::new(32, 32, 32).unwrap());
+    let plan3 = FftPlan3D::<f64>::new(Shape3D::new(32, 32, 32).expect("fixed 32x32x32 grid"));
     let (pc, pb) = reset();
     let mut buf3 = leto::Array3::from_shape_fn([32, 32, 32], |[i, j, k]| {
         let t = (i * 1024 + j * 32 + k) as f64;

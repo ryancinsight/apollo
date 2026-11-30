@@ -172,8 +172,6 @@ where
 
 // ── Utilities ──────────────────────────────────────────────────────────────
 
-
-
 // ── Bluestein convolution ──────────────────────────────────────────────────
 
 /// In-place Bluestein circular convolution of length `padded.len() = N - 1`.

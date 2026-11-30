@@ -120,12 +120,9 @@ fn sweep_lengths() -> Vec<usize> {
     let mut v: Vec<usize> = (2..=130).collect();
     v.extend([
         // neighbours of 380 and the length itself
-        376, 377, 378, 379, 380, 381, 382, 383, 384,
-        // primes
-        131, 191, 251, 389, 1009, 1013, 2053,
-        // prime powers incl. unsupported primes
-        169, 289, 361, 529, 841, 961, 2197,
-        // awkward composites with a prime factor > 23
+        376, 377, 378, 379, 380, 381, 382, 383, 384, // primes
+        131, 191, 251, 389, 1009, 1013, 2053, // prime powers incl. unsupported primes
+        169, 289, 361, 529, 841, 961, 2197, // awkward composites with a prime factor > 23
         57, 76, 95, 133, 202, 404, 437, 570, 760, 999, 1023, 1025, 1140, 2047,
         // smooth controls
         192, 360, 720, 1000, 1024, 2048, 4096,
@@ -145,7 +142,9 @@ fn awkward_length_sweep_matches_naive_dft() {
         match verdict {
             Ok((fwd_err, rt_err)) => {
                 let tol = 5e-9 * (n as f64) * 1.0;
-                table.push(format!("n={n:5} route={route:24} fwd_err={fwd_err:.3e} rt_err={rt_err:.3e}"));
+                table.push(format!(
+                    "n={n:5} route={route:24} fwd_err={fwd_err:.3e} rt_err={rt_err:.3e}"
+                ));
                 if fwd_err > tol || rt_err > tol {
                     failures.push(format!(
                         "n={n} route={route}: fwd_err={fwd_err:.3e} rt_err={rt_err:.3e} tol={tol:.3e}"
