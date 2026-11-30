@@ -1,12 +1,14 @@
 //! Plan-owned Rader permutation and convolution tables.
 
-use super::bluestein::{cached_bluestein_entry, rader_bluestein_convolve_with};
+use super::bluestein::{cached_bluestein_entry, rader_bluestein_convolve_with_plan};
 use super::convolution::{
     rader_convolve_with_state, rader_negacyclic_convolve_with_state, ConvolutionState,
 };
 use super::{cached_generator_order, prefers_bluestein_for_rader, prefers_half_cyclic_for_rader};
 use crate::application::execution::kernel::components::winograd::ShortWinogradScalar;
 use crate::application::execution::kernel::mixed_radix::MixedRadixScalar;
+use crate::application::execution::plan::fft::dimension_1d::FftPlan1D;
+use crate::domain::metadata::shape::Shape1D;
 use std::sync::{Arc, OnceLock};
 
 enum RaderTables<F: MixedRadixScalar> {
@@ -21,7 +23,19 @@ enum RaderTables<F: MixedRadixScalar> {
         twiddles: Arc<[F::Complex]>,
         convolution: ConvolutionState<F>,
     },
-    Bluestein(Arc<[F::Complex]>),
+    Bluestein {
+        kernel: Arc<[F::Complex]>,
+        /// The pad-length plan, owned for the same reason as the kernel
+        /// spectrum: the convolution's two pad transforms run through it
+        /// on every execution. The plan route is the crate's fastest
+        /// transform at every pad length (round-2 stage probe: ~5x the
+        /// direct Stockham body at pad 512, ~1.5x at pad 32768), and
+        /// owning the plan — as the general Bluestein route owns its
+        /// inner plan in `ChirpTables` — keeps every table the pad
+        /// transforms read alive with the Rader plan, where per-call
+        /// fetches from the weak twiddle caches would rebuild them.
+        pad_plan: Arc<FftPlan1D<F>>,
+    },
 }
 
 impl<F> RaderTables<F>
@@ -30,7 +44,14 @@ where
 {
     fn new<const INVERSE: bool>(n: usize, generator_inverse: usize) -> Self {
         if prefers_bluestein_for_rader(n) {
-            Self::Bluestein(cached_bluestein_entry::<F, INVERSE>(n, generator_inverse))
+            let kernel = cached_bluestein_entry::<F, INVERSE>(n, generator_inverse);
+            let p = kernel.len();
+            Self::Bluestein {
+                kernel,
+                pad_plan: Arc::new(FftPlan1D::new(
+                    Shape1D::new(p).expect("invariant: a Bluestein pad length is non-zero"),
+                )),
+            }
         } else if prefers_half_cyclic_for_rader::<F>(n) {
             let spectra = F::cached_rader_negacyclic_spectra::<INVERSE>(n, generator_inverse);
             Self::Half {
@@ -63,7 +84,9 @@ where
                 twiddles,
                 convolution,
             ),
-            Self::Bluestein(kernel) => rader_bluestein_convolve_with::<F>(data, n, kernel),
+            Self::Bluestein { kernel, pad_plan } => {
+                rader_bluestein_convolve_with_plan::<F>(data, n, kernel, pad_plan)
+            }
         }
     }
 }
