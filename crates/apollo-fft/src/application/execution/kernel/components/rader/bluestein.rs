@@ -33,9 +33,7 @@
 //! Apollo's Stockham kernel at N=32768 is heavily optimized (pair+3×triple+quad
 //! fused stages), making this a large net win.
 
-use crate::application::execution::kernel::mixed_radix::scalar::{
-    BluesteinStore,
-};
+use crate::application::execution::kernel::mixed_radix::scalar::BluesteinStore;
 use crate::application::execution::kernel::mixed_radix::{dispatch_inplace, MixedRadixScalar};
 use crate::application::execution::kernel::radix_shape::is_seven_smooth;
 use crate::application::execution::plan::fft::dimension_1d::FftPlan1D;

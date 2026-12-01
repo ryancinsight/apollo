@@ -135,4 +135,3 @@ where
     });
     Arc::from(kernel_vec)
 }
-
