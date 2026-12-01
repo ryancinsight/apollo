@@ -59,9 +59,7 @@ fn bluestein_roundtrip_n17() {
 
 #[test]
 fn test_is_7_smooth() {
-    use crate::application::execution::kernel::radix_shape::{
-        is_seven_smooth, next_seven_smooth,
-    };
+    use crate::application::execution::kernel::radix_shape::{is_seven_smooth, next_seven_smooth};
     assert!(is_seven_smooth(1));
     assert!(is_seven_smooth(2));
     assert!(is_seven_smooth(3));
