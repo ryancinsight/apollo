@@ -896,6 +896,56 @@ fn planned_n484_f32_forward_matches_direct() {
     assert_f32_planned_forward_matches_direct(484, 1.0e-3);
 }
 
+fn assert_n484_inverse_modes<F>()
+where
+    F: crate::application::execution::kernel::mixed_radix::MixedRadixScalar<
+            Complex = eunomia::Complex<F>,
+        > + Into<f64>,
+{
+    const LENGTH: u16 = 484;
+    let length = usize::from(LENGTH);
+    let length_as_f64 = f64::from(LENGTH);
+    let plan = FftPlan1D::<F>::new(Shape1D::new(length).expect("shape"));
+    let mut spectrum = vec![F::complex(0.0, 0.0); length];
+    spectrum[length / 4] = F::complex(length_as_f64, 0.0);
+    let mut normalized = spectrum.clone();
+    let mut unnormalized = spectrum;
+
+    plan.inverse_complex_slice_inplace(&mut normalized);
+    plan.inverse_complex_slice_unnorm_inplace(&mut unnormalized);
+
+    // The quarter-bin spectrum has exact normalized coordinates in the
+    // integer lattice {(-1, 0), (0, -1), (0, 1), (1, 0)} and unnormalized
+    // coordinates scaled by N. Rounding into unit-width cells checks both
+    // components, signs, and absolute gain; direct-DFT tests own accuracy.
+    let phases = [(1.0, 0.0), (0.0, 1.0), (-1.0, 0.0), (0.0, -1.0)];
+    for (index, (actual_normalized, actual_unnormalized)) in
+        normalized.iter().zip(&unnormalized).enumerate()
+    {
+        let expected = phases[index % phases.len()];
+        for (mode, actual, gain) in [
+            ("normalized", actual_normalized, 1.0),
+            ("unnormalized", actual_unnormalized, length_as_f64),
+        ] {
+            let observed = (
+                Into::<f64>::into(actual.re).round(),
+                Into::<f64>::into(actual.im).round(),
+            );
+            assert_eq!(
+                observed,
+                (expected.0 * gain, expected.1 * gain),
+                "N={length} {mode} inverse lattice cell {index}"
+            );
+        }
+    }
+}
+
+#[test]
+fn planned_n484_inverse_modes_preserve_phase_and_scale() {
+    assert_n484_inverse_modes::<f64>();
+    assert_n484_inverse_modes::<f32>();
+}
+
 #[test]
 fn planned_n511_f32_good_thomas_forward_matches_direct() {
     let n = 511usize;

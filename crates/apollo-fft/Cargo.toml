@@ -39,6 +39,14 @@ tracing = { version = "0.1.44", default-features = false, features = ["std"] }
 tracing-subscriber = { version = "0.3.23", default-features = false, features = ["fmt"] }
 
 [[bench]]
+name = "length_sweep"
+harness = false
+
+[[bench]]
+name = "alloc_audit"
+harness = false
+
+[[bench]]
 name = "rustfft_comparison"
 harness = false
 

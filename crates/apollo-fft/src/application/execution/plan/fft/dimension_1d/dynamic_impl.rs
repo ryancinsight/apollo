@@ -3,6 +3,7 @@ use crate::application::execution::kernel::components::base128::instance_major::
     Plan64, State128, State256, State512, State64,
 };
 use crate::application::execution::kernel::mixed_radix::MixedRadixScalar;
+use crate::domain::metadata::route::{good_thomas_advisory, RouteAdvisory};
 use crate::domain::metadata::shape::Shape1D;
 use core::marker::PhantomData;
 use eunomia::Complex;
@@ -45,6 +46,9 @@ pub struct FftPlan1D<F: MixedRadixScalar> {
     pub(crate) n: usize,
     #[cfg(test)]
     pub(crate) strategy: PlanStrategy<F>,
+    /// Efficiency class of the selected route, recorded at construction
+    /// for [`route_advisory`](Self::route_advisory).
+    pub(crate) route_advisory: RouteAdvisory,
 
     // Cached variables to completely bypass enum matching in the hot path:
     pub(crate) n1: usize,
@@ -104,6 +108,7 @@ impl<F: MixedRadixScalar> Clone for FftPlan1D<F> {
             n: self.n,
             #[cfg(test)]
             strategy: self.strategy.clone(),
+            route_advisory: self.route_advisory,
             n1: self.n1,
             n2: self.n2,
             pfa: self.pfa.clone(),
@@ -524,7 +529,6 @@ impl<F: MixedRadixScalar<Complex = Complex<F>>> FftPlan1D<F> {
                 assign_winograd!(296);
                 assign_winograd!(363);
                 assign_winograd!(400);
-                assign_winograd!(484);
             }
             PlanStrategy::PowerOfTwo {
                 twiddle_fwd: fwd,
@@ -680,10 +684,22 @@ impl<F: MixedRadixScalar<Complex = Complex<F>>> FftPlan1D<F> {
             }
         }
 
+        let route_advisory = match &strategy {
+            PlanStrategy::Identity
+            | PlanStrategy::ShortWinograd
+            | PlanStrategy::FourStep
+            | PlanStrategy::PowerOfTwo { .. }
+            | PlanStrategy::Composite { .. } => RouteAdvisory::Shaped,
+            PlanStrategy::GoodThomas { n1, n2 } => good_thomas_advisory(*n1, *n2),
+            PlanStrategy::Rader => RouteAdvisory::Prime,
+            PlanStrategy::Bluestein => RouteAdvisory::General,
+        };
+
         Self {
             n,
             #[cfg(test)]
             strategy,
+            route_advisory,
             n1,
             n2,
             pfa,
@@ -708,6 +724,19 @@ impl<F: MixedRadixScalar<Complex = Complex<F>>> FftPlan1D<F> {
     #[must_use]
     pub fn len(&self) -> usize {
         self.n
+    }
+
+    /// The efficiency class of the route this plan selected.
+    ///
+    /// Every length produces a correct transform; the classes differ in
+    /// the constant factor of their `O(n log n)` cost. A caller that
+    /// cares about per-length cost can inspect this to warn (or choose a
+    /// neighbouring length) when a plan lands on
+    /// [`RouteAdvisory::General`]. See
+    /// [`crate::domain::metadata::route`] for the class definitions.
+    #[must_use]
+    pub fn route_advisory(&self) -> RouteAdvisory {
+        self.route_advisory
     }
 
     /// Return whether the plan length is zero.
