@@ -6,7 +6,7 @@
     )
 )]
 
-use crate::infrastructure::kernel::direct::{dct2, dst2};
+use crate::infrastructure::kernel::direct::{dct1, dct2, dct4, dst1, dst2, dst4};
 use crate::infrastructure::kernel::fast::{dct2_dst2_fast, dct2_fast, dst2_fast};
 use crate::{DctDstError, DctDstPlan, RealTransformKind};
 use eunomia::assert_abs_diff_eq;
@@ -153,6 +153,40 @@ fn large_plan_path_matches_direct_kernels() {
         error < 1.0e-12,
         "plan dispatch diverges from direct kernel: err={error}"
     );
+}
+
+/// Fast-vs-direct differential for the remaining kinds, mirroring
+/// `large_plan_path_matches_direct_kernels`: at N >= `FAST_THRESHOLD` the
+/// plan dispatches I and IV to their FFT kernels, so the plan output must
+/// match the direct analytical kernel to the same tolerance as II.
+fn fast_plan_matches_direct_for_kind(kind: RealTransformKind, direct: fn(&[f64], &mut [f64])) {
+    let signal: Vec<f64> = (0..32u32)
+        .map(|index| {
+            let x = f64::from(index);
+            (0.011 * x).sin() + 0.25 * (0.037 * x).cos()
+        })
+        .collect();
+    let plan = DctDstPlan::new(32, kind).expect("plan");
+    let actual = plan.forward(&signal).expect("plan forward");
+    let mut expected = vec![0.0_f64; 32];
+    direct(&signal, &mut expected);
+    let error = actual
+        .iter()
+        .zip(expected.iter())
+        .map(|(lhs, rhs)| (lhs - rhs).abs())
+        .fold(0.0_f64, f64::max);
+    assert!(
+        error < 1.0e-12,
+        "plan dispatch diverges from direct kernel: err={error}"
+    );
+}
+
+#[test]
+fn large_plan_path_matches_direct_kernels_for_remaining_kinds() {
+    fast_plan_matches_direct_for_kind(RealTransformKind::DctI, dct1);
+    fast_plan_matches_direct_for_kind(RealTransformKind::DstI, dst1);
+    fast_plan_matches_direct_for_kind(RealTransformKind::DctIV, dct4);
+    fast_plan_matches_direct_for_kind(RealTransformKind::DstIV, dst4);
 }
 
 #[test]
