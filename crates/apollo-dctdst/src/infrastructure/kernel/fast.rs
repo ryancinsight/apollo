@@ -1,4 +1,4 @@
-//! Fast O(N log N) DCT-II, DCT-III, DST-II, and DST-III kernels via 2N-point complex FFT.
+//! Fast O(N log N) DCT and DST kernels of all four kinds via FFT-based fast paths.
 //!
 //! # Theorem: 2N-Point FFT Derivation of DCT-II/III and DST-II/III
 //!

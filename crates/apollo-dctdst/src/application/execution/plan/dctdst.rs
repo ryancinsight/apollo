@@ -53,9 +53,10 @@ pub use typed::{RealTransformGpuStorage, RealTransformStorage};
 ///
 /// # Complexity
 ///
-/// DCT-II/III and DST-II/III: O(N log N) for N ≥ 16 (2N-point FFT fast
-/// path), O(N²) for N < 16 (direct analytical kernel). DCT-I, DCT-IV,
-/// DST-I, and DST-IV execute the direct O(N²) kernel at every size. Both
+/// Every kind is O(N log N) for N ≥ 16 and O(N²) below it, where the
+/// direct analytical kernel is faster than the transform it would set up.
+/// The FFT length depends on the kind: 2N for Types II, III and IV,
+/// 2(N−1) for DCT-I, and 2(N+1) for DST-I. Both
 /// paths use O(1) auxiliary storage for caller-owned `*_into` paths (the
 /// fast path allocates a 2N complex buffer internally for the FFT work
 /// area).

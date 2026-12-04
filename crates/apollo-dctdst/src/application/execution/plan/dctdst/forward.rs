@@ -202,9 +202,8 @@ impl DctDstPlan {
     /// Returns `LengthMismatch` when either slice length differs from the plan
     /// length.
     ///
-    /// Dispatches DCT-II/III and DST-II/III to the O(N log N) FFT fast path
-    /// for N ≥ 16 and to the direct O(N²) analytical kernel for N < 16;
-    /// DCT-I, DCT-IV, DST-I, and DST-IV always use the direct O(N²) kernel.
+    /// Dispatches every kind to the O(N log N) FFT fast path for N ≥ 16
+    /// and to the direct O(N²) analytical kernel for N < 16.
     ///
     /// # Complexity
     ///
