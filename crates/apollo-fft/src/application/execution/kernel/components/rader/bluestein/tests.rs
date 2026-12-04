@@ -61,8 +61,9 @@ fn bluestein_roundtrip_n17() {
     super::super::rader_fft_with_convolution_backend::<f64, true, super::super::Bluestein>(
         &mut data,
     );
+    let count = F64::from_count(n).0;
     for x in &mut data {
-        *x /= F64::from_count(n).0;
+        *x /= count;
     }
 
     let err = max_abs_err(&data, &input);
