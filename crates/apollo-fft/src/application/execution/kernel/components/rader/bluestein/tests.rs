@@ -1,13 +1,25 @@
 use crate::application::execution::kernel::direct::dft_forward;
-use eunomia::Complex64;
+use eunomia::{Complex64, F64};
 
 fn signal(n: usize) -> Vec<Complex64> {
     (0..n)
         .map(|k| {
-            let t = k as f64;
+            let t = F64::from_count(k).0;
             Complex64::new((0.27 * t).sin(), (0.35 * t).cos())
         })
         .collect()
+}
+
+/// Sample `k` carries the phases `0.27 k` and `0.35 k`; `k` converts exactly
+/// below 2^53, so each sample equals the same expression on the literal index.
+#[test]
+fn signal_phases_follow_the_sample_index() {
+    let samples = signal(3);
+    assert_eq!(samples[0], Complex64::new(0.0, 1.0));
+    assert_eq!(
+        samples[2],
+        Complex64::new((0.27_f64 * 2.0).sin(), (0.35_f64 * 2.0).cos())
+    );
 }
 
 fn max_abs_err(a: &[Complex64], b: &[Complex64]) -> f64 {
@@ -49,8 +61,9 @@ fn bluestein_roundtrip_n17() {
     super::super::rader_fft_with_convolution_backend::<f64, true, super::super::Bluestein>(
         &mut data,
     );
+    let count = F64::from_count(n).0;
     for x in &mut data {
-        *x /= n as f64;
+        *x /= count;
     }
 
     let err = max_abs_err(&data, &input);
