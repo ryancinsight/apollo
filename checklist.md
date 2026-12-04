@@ -1,5 +1,8 @@
 # Apollo Checklist
 
+[Atlas v1 dependency backlog and release checklist](docs/atlas-v1-handoffs.md)
+
+
 ## Stable release checklist
 
 Basis `5226a46d73fd`, representative manifest `apollo-fft 0.31.0`. Target 1.0.0. [Milestone ladder](backlog.md#M-numpy-fft-semantics).

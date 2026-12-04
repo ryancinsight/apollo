@@ -1,5 +1,8 @@
 # Apollo Backlog
 
+[Atlas v1 dependency backlog and release checklist](docs/atlas-v1-handoffs.md)
+
+
 Milestone ladder [ADR 0076](docs/adr/0076-release-scope.md). The registry provider migration uses `apollo-fft` 0.30.0 [major]. Capability milestones use successive minors above that release, then 1.0.0. Sibling crates version independently by change class and never fall below their manifest versions. Each exit names the test or example that proves it. The `exit:` field of a feature item names the test its work adds. A tour example is added by its milestone's tour item, which needs every other serving item of the milestone, and the tour of the final block has no serving item until that milestone is decomposed. At `b5e8b70b` two exits pass, the DCT core exit of `M-imaging-transforms` and the frequency-axes exit of `M-numpy-fft-semantics` (`crates/apollo-fft/tests/frequency_axes.rs`, run by the `rust workspace` job of hosted CI run 45274773287); every other exit fails. Release and publication need explicit authority.
 
 <a id="M-numpy-fft-semantics"></a>
