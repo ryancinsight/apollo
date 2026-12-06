@@ -1,3 +1,4 @@
+use super::stable::{fft_safe, input_fft_safe, scaled_forward};
 use crate::domain::contracts::error::CztError;
 use eunomia::Complex64;
 use leto::Array1;
@@ -47,6 +48,13 @@ pub(crate) fn czt_direct_forward_slice_into(
 ) -> Result<(), CztError> {
     if input.is_empty() || output.is_empty() {
         return Err(CztError::EmptyLength);
+    }
+    if [a, w].iter().all(|z| z.re.is_finite() && z.im.is_finite() && (z.re != 0.0 || z.im != 0.0))
+        && input.iter().all(|z| z.re.is_finite() && z.im.is_finite())
+        && (!fft_safe(input.len(), output.len(), a, w) || !input_fft_safe(input))
+    {
+        scaled_forward(input, output, a, w);
+        return Ok(());
     }
     if should_parallelize_direct(input.len(), output.len()) {
         let input_lanes = interleaved_lanes(input);
