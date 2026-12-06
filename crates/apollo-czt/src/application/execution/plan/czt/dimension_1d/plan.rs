@@ -8,6 +8,7 @@ use crate::application::execution::kernel::bluestein::{
 use crate::application::execution::kernel::direct::{
     czt_direct_forward, czt_direct_forward_slice_into,
 };
+use crate::application::execution::kernel::stable::{chirps, fft_safe, input_fft_safe};
 use crate::domain::contracts::error::CztError;
 use apollo_fft::{FftPlan1D, PrecisionProfile, Shape1D};
 use eunomia::Complex64;
@@ -25,13 +26,13 @@ use leto::Array1;
 /// For input `x[0..n)` this plan computes
 /// `X[k] = sum_n x[n] a^-n w^(n k)` for `k in 0..m`.
 /// `forward_direct` evaluates that definition directly. `forward` and
-/// `forward_into` evaluate the same map through Bluestein convolution.
+/// `forward_into` use guarded Bluestein convolution or range-scaled direct evaluation.
 ///
 /// # Complexity
 ///
-/// `forward_direct` costs `O(nm)` time. `forward` and `forward_into` cost
-/// `O(p log p)` time with one `O(p)` convolution workspace, where
-/// `p = convolution_len() >= n + m - 1`.
+/// `forward_direct` costs `O(nm)` time. Safe FFT cases cost `O(p log p)` time
+/// with one reusable `O(p)` convolution workspace, where `p = convolution_len()`.
+/// Range-scaled direct evaluation costs `O(nm)` time and constant extra workspace.
 #[derive(Debug)]
 pub struct CztPlan {
     n: usize,
@@ -39,15 +40,20 @@ pub struct CztPlan {
     a: Complex64,
     w: Complex64,
     convolution_len: usize,
+    fast: Option<FastCzt>,
+    inverse_nodes: Option<Vec<Complex64>>,
+}
+
+#[derive(Debug)]
+struct FastCzt {
     chirp_n: Vec<Complex64>,
     chirp_k: Vec<Complex64>,
     fft_kernel: Array1<Complex64>,
     fft_plan: FftPlan1D<f64>,
-    inverse_nodes: Option<Vec<Complex64>>,
 }
 
 impl CztPlan {
-    /// Create a validated CZT plan precomputing and caching the $O(P \log P)$ convolution kernel.
+    /// Create a validated CZT plan, caching a convolution kernel when numerically safe.
     pub fn new(n: usize, m: usize, a: Complex64, w: Complex64) -> Result<Self, CztError> {
         if n == 0 || m == 0 {
             return Err(CztError::EmptyLength);
@@ -59,37 +65,27 @@ impl CztPlan {
             return Err(CztError::InvalidParameters);
         }
 
-        let convolution_len = (n + m - 1).next_power_of_two();
-        let fft_plan = FftPlan1D::<f64>::new(
-            Shape1D::new(convolution_len).expect("CZT convolution length must be valid"),
-        );
-
-        let mut chirp_n = Vec::with_capacity(n);
-        let mut chirp_k = Vec::with_capacity(m);
-        let mut kernel = vec![Complex64::new(0.0, 0.0); convolution_len];
-
-        for n_idx in 0..n {
-            let nn = n_idx as f64;
-            let phase = 0.5 * nn * nn;
-            chirp_n.push((a.powf(-nn)) * w.powf(phase));
-        }
-
-        for k_idx in 0..m {
-            let kk = k_idx as f64;
-            let phase = 0.5 * kk * kk;
-            chirp_k.push(w.powf(phase));
-        }
-
-        for k_idx in 0..m {
-            kernel[k_idx] = w.powf(-0.5 * (k_idx as f64) * (k_idx as f64));
-        }
-        for k_idx in 1..n {
-            kernel[convolution_len - k_idx] = w.powf(-0.5 * (k_idx as f64) * (k_idx as f64));
-        }
-
-        let mut fft_kernel = Array1::from_shape_vec([convolution_len], kernel)
-            .expect("CZT convolution kernel length must match convolution shape");
-        fft_plan.forward_complex_inplace(&mut fft_kernel);
+        let convolution_len = n
+            .checked_add(m - 1)
+            .and_then(usize::checked_next_power_of_two)
+            .ok_or(CztError::InvalidParameters)?;
+        let fast = if fft_safe(n, m, a, w) {
+            let fft_plan = FftPlan1D::<f64>::new(
+                Shape1D::new(convolution_len).expect("CZT convolution length must be valid"),
+            );
+            let (chirp_n, chirp_k, kernel) = chirps(n, m, convolution_len, a, w);
+            let mut fft_kernel = Array1::from_shape_vec([convolution_len], kernel)
+                .expect("CZT convolution kernel length must match convolution shape");
+            fft_plan.forward_complex_inplace(&mut fft_kernel);
+            Some(FastCzt {
+                chirp_n,
+                chirp_k,
+                fft_kernel,
+                fft_plan,
+            })
+        } else {
+            None
+        };
         let inverse_nodes = if n == m {
             Some(czt_inverse_nodes(n, w))
         } else {
@@ -102,10 +98,7 @@ impl CztPlan {
             a,
             w,
             convolution_len,
-            chirp_n,
-            chirp_k,
-            fft_kernel,
-            fft_plan,
+            fast,
             inverse_nodes,
         })
     }
@@ -122,7 +115,7 @@ impl CztPlan {
         self.m
     }
 
-    /// Return the convolution length used by the fast path.
+    /// Return the padded convolution length; a direct plan does not allocate it.
     #[must_use]
     pub const fn convolution_len(&self) -> usize {
         self.convolution_len
@@ -163,7 +156,7 @@ impl CztPlan {
         Ok(output)
     }
 
-    /// Forward CZT using Bluestein's convolution identity with precomputed caching.
+    /// Forward CZT using guarded Bluestein convolution or range-scaled direct evaluation.
     pub fn forward(&self, input: &Array1<Complex64>) -> Result<Array1<Complex64>, CztError> {
         if input.size() != self.n {
             return Err(CztError::LengthMismatch);
@@ -222,21 +215,26 @@ impl CztPlan {
         if input.len() != self.n || output.len() != self.m {
             return Err(CztError::LengthMismatch);
         }
-        with_forward_workspace(self.convolution_len, |workspace| {
-            czt_bluestein_forward_into_with_workspace(
-                input,
-                output,
-                workspace,
-                self.convolution_len,
-                &self.chirp_n,
-                &self.chirp_k,
-                self.fft_kernel
-                    .as_slice()
-                    .expect("CZT FFT kernel must be contiguous"),
-                &self.fft_plan,
-            );
-        });
-        Ok(())
+        if let Some(fast) = &self.fast {
+            if input_fft_safe(input) {
+                with_forward_workspace(self.convolution_len, |workspace| {
+                    czt_bluestein_forward_into_with_workspace(
+                        input,
+                        output,
+                        workspace,
+                        self.convolution_len,
+                        &fast.chirp_n,
+                        &fast.chirp_k,
+                        fast.fft_kernel
+                            .as_slice()
+                            .expect("CZT FFT kernel must be contiguous"),
+                        &fast.fft_plan,
+                    );
+                });
+                return Ok(());
+            }
+        }
+        czt_direct_forward_slice_into(input, output, self.a, self.w)
     }
 
     /// Forward CZT for `Complex64`, `Complex32`, or mixed two-lane `F16` storage.
