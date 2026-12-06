@@ -49,7 +49,9 @@ pub(crate) fn czt_direct_forward_slice_into(
     if input.is_empty() || output.is_empty() {
         return Err(CztError::EmptyLength);
     }
-    if [a, w].iter().all(|z| z.re.is_finite() && z.im.is_finite() && (z.re != 0.0 || z.im != 0.0))
+    if [a, w]
+        .iter()
+        .all(|z| z.re.is_finite() && z.im.is_finite() && (z.re != 0.0 || z.im != 0.0))
         && input.iter().all(|z| z.re.is_finite() && z.im.is_finite())
         && (!fft_safe(input.len(), output.len(), a, w) || !input_fft_safe(input))
     {
