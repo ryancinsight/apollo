@@ -942,7 +942,8 @@ fn czt_758_independent_mp_oracles() {
 fn czt_758_extreme_start_parameter() {
     for a in [1e-300, 1e300, f64::from_bits(1)] {
         let input = contiguous_array(vec![Complex64::new(0.0, 0.0), Complex64::new(a, 0.0)]);
-        let plan = CztPlan::new(2, 3, Complex64::new(a, 0.0), Complex64::new(1.0, 0.0)).expect("CZT regression");
+        let plan = CztPlan::new(2, 3, Complex64::new(a, 0.0), Complex64::new(1.0, 0.0))
+            .expect("CZT regression");
         let out = plan.forward(&input).expect("CZT regression");
         assert!(out.iter().all(|v| (v.re - 1.0).abs() <= 1e-14 && v.im == 0.0));
     }
@@ -951,7 +952,8 @@ fn czt_758_extreme_start_parameter() {
 #[test]
 fn czt_758_delta_all_bins_and_reuse() {
     for w in [0.99, 1.01] {
-        let plan = CztPlan::new(512, 512, Complex64::new(1.0, 0.0), Complex64::new(w, 0.0)).expect("CZT regression");
+        let plan = CztPlan::new(512, 512, Complex64::new(1.0, 0.0), Complex64::new(w, 0.0))
+            .expect("CZT regression");
         let mut x = vec![Complex64::new(0.0, 0.0); 512];
         x[0] = Complex64::new(1.0, 0.0);
         let x = contiguous_array(x);
@@ -960,6 +962,32 @@ fn czt_758_delta_all_bins_and_reuse() {
             plan.forward_into(&x, &mut y).expect("CZT regression");
             assert!(y.iter().all(|v| *v == Complex64::new(1.0, 0.0)));
         }
-        assert!(plan.forward_direct(&x).expect("CZT regression").iter().all(|v| *v == Complex64::new(1.0, 0.0)));
+        assert!(plan
+            .forward_direct(&x)
+            .expect("CZT regression")
+            .iter()
+            .all(|v| *v == Complex64::new(1.0, 0.0)));
     }
+}
+
+#[test]
+fn czt_758_range_scaled_typed_and_workspace_contract() {
+    release_scratch();
+    let n = 512;
+    let plan = CztPlan::new(n, n, Complex64::new(1.0, 0.0), Complex64::new(0.99, 0.0))
+        .expect("spiral plan");
+    let input = Array1::from_shape_fn([n], |[j]| {
+        Complex32::new(if j == 0 { 1.0 } else { 0.0 }, 0.0)
+    });
+    let mut output = Array1::<Complex32>::zeros([n]);
+    for _ in 0..2 {
+        plan.forward_typed_into(&input, &mut output, PrecisionProfile::LOW_PRECISION_F32)
+            .expect("range-scaled typed forward");
+        assert!(output.iter().all(|v| *v == Complex32::new(1.0, 0.0)));
+        assert_eq!(forward_workspace_capacity(), 0);
+    }
+    let caps = typed_scratch_capacities();
+    assert!(caps.0 >= n && caps.1 >= n);
+    release_scratch();
+    assert_eq!(typed_scratch_capacities(), (0, 0));
 }
