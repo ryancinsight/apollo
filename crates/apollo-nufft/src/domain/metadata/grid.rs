@@ -164,13 +164,14 @@ mod tests {
     fn normalized_and_typed_periodic_lengths_include_every_interval() {
         let mm = Length::from_unit::<Millimeter>;
         let m = Length::from_unit::<Meter>;
-        let axis = UniformDomain1D::try_new_typed(1, mm(125.0)).unwrap();
+        let axis = UniformDomain1D::try_new_typed(1, mm(125.0)).expect("one valid periodic sample");
         assert_eq!(axis.length().to_bits(), 0.125_f64.to_bits());
         assert_eq!(
             axis.length_typed().in_unit::<Millimeter>().to_bits(),
             125.0_f64.to_bits()
         );
-        let grid = UniformGrid3D::try_new_typed([3, 4, 1], [m(0.25), mm(125.0), m(2.0)]).unwrap();
+        let grid = UniformGrid3D::try_new_typed([3, 4, 1], [m(0.25), mm(125.0), m(2.0)])
+            .expect("positive mixed-unit spacings");
         let (x, y, z) = grid.lengths();
         assert_eq!(
             [x, y, z].map(f64::to_bits),
