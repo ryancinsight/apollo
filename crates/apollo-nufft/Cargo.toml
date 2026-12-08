@@ -20,6 +20,8 @@ mnemosyne-memory = []
 diagnostics = []
 
 [dependencies]
+aequitas.workspace = true
+gaia-cartesian.workspace = true
 hephaestus-core = { workspace = true, optional = true }
 hephaestus-wgpu = { workspace = true, optional = true }
 apollo-fft = { version = "0.31.0", path = "../apollo-fft" }

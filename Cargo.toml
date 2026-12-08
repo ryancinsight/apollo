@@ -89,6 +89,8 @@ authors = ["Ryan Clanton PhD <ryanclanton@outlook.com>"]
 repository = "https://github.com/ryancinsight/apollo"
 
 [workspace.dependencies]
+aequitas = { version = "0.5.0", default-features = false }
+gaia-cartesian = "0.1.5"
 apollo-dctdst-core = { version = "0.17.2", path = "crates/apollo-dctdst-core" }
 anyhow = "1.0.103"
 csv = "1.4.0"
@@ -129,7 +131,7 @@ phastft = { version = "0.4.1", default-features = false }
 realfft = "3.5.0"
 moirai = { package = "moirai-runtime", version = "0.12.0", git = "https://github.com/ryancinsight/Moirai.git", features = ["melinoe"] }
 serde = { version = "1.0.228", features = ["derive"] }
-serde_json = "1.0.150"
+serde_json = "1.0.157"
 syn = { version = "2.0.118", features = ["full"] }
 # themis owns CPU topology across the stack: NUMA nodes, cache levels, and the
 # per-processor efficiency class the pinned measurement instruments select on
