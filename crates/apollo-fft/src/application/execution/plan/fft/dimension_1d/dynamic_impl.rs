@@ -684,6 +684,24 @@ impl<F: MixedRadixScalar<Complex = Complex<F>>> FftPlan1D<F> {
             }
         }
 
+        // Invariant: every non-identity route assigns its executors. The
+        // three pointers initialize to `exec_identity`, and the
+        // ShortWinograd arm assigns through a macro chain keyed on `n`, so a
+        // size admitted by a selection list but omitted by the chain would
+        // otherwise construct a plan whose transforms silently return their
+        // input. Fail at construction instead: a routing defect must never
+        // read as a transform that was skipped.
+        if !matches!(strategy, PlanStrategy::Identity) {
+            let identity: unsafe fn(&Self, &mut [F::Complex]) = exec_identity::<F>;
+            assert!(
+                !std::ptr::fn_addr_eq(forward_impl, identity)
+                    && !std::ptr::fn_addr_eq(inverse_impl, identity)
+                    && !std::ptr::fn_addr_eq(inverse_unnorm_impl, identity),
+                "invariant: a non-identity plan route must assign its executors \
+                 (a ShortWinograd size missing from the assign list is a routing defect)"
+            );
+        }
+
         let route_advisory = match &strategy {
             PlanStrategy::Identity
             | PlanStrategy::ShortWinograd
