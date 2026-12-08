@@ -333,10 +333,12 @@ dependencies = [
 name = "apollo-nufft"
 version = "0.12.0"
 dependencies = [
+ "aequitas",
  "apollo-bench",
  "apollo-fft",
  "apollo-leto-interop",
  "eunomia",
+ "gaia-cartesian",
  "hephaestus-core",
  "hephaestus-wgpu",
  "hermes-simd 0.10.0 (git+https://github.com/ryancinsight/hermes.git)",
@@ -954,6 +956,16 @@ dependencies = [
  "memchr",
  "pin-project-lite",
  "slab",
+]
+
+[[package]]
+name = "gaia-cartesian"
+version = "0.1.5"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "d42d4efd4dc3f322247d9e04767fb4ef5cbb9ba8949ea092d98feeb97bd37b31"
+dependencies = [
+ "aequitas",
+ "eunomia",
 ]
 
 [[package]]
