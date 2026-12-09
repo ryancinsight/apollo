@@ -12,11 +12,15 @@ Bluestein-plan implementation in `apollo-czt`, built around `CztPlan`.
 ## Bluestein execution
 
 `CztPlan::new` takes the input length, output count, start `a`, and step
-`w`, then precomputes the chirp factors and an internal FFT plan over the
-padded convolution length. `forward` runs the `O(P log P)` Bluestein
-convolution, while `forward_direct` keeps the definitional double loop for
-small problems and cross-checks. The delta sample holds for any contour:
-with `a = 1` every output point sees exactly the first input sample.
+`w`. When chirp magnitude amplification is bounded, it caches integer-power
+chirps and an internal FFT plan over the padded convolution length.
+`forward` uses `O(P log P)` Bluestein convolution for those parameters and
+safely scaled inputs. Otherwise it evaluates the polynomial using an
+`O(NM)` range-scaled direct kernel with constant additional scratch space.
+The supplied complex parameters are not snapped to a unit-circle grid.
+The index-zero delta holds for any valid contour and starting parameter.
+Range extension does not guarantee relative accuracy for ill-conditioned
+polynomials or make unrepresentable final results finite.
 
 ## Inverse support
 
