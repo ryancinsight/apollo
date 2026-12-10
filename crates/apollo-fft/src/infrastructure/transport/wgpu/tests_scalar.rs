@@ -320,16 +320,18 @@ fn half_precision_rejects_missing_capability_without_mutation() {
         .upload(&initial_imaginary)
         .expect("binary16 imaginary upload");
     let layout = Layout::c_contiguous([2]).expect("dense binary16 layout");
-    let Err(error) = WgpuFftOps.prepare_fft(
-        &device,
-        operands(&real, &imaginary, &layout),
-        FftDirection::Forward,
-    ) else {
-        panic!("missing ShaderF16 must reject preparation");
+    let Err(crate::WgpuError::Provider(HephaestusError::InvalidConfiguration { message })) =
+        WgpuFftOps.prepare_fft(
+            &device,
+            operands(&real, &imaginary, &layout),
+            FftDirection::Forward,
+        )
+    else {
+        panic!("missing ShaderF16 must reject preparation with a typed configuration error");
     };
     assert_eq!(
-        error.to_string(),
-        "invalid configuration: WGPU FFT requires the ShaderF16 device feature for binary16"
+        message,
+        "WGPU FFT requires the ShaderF16 device feature for binary16"
     );
     assert_eq!(
         download(&device, &real)

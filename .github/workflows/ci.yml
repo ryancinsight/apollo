@@ -60,7 +60,7 @@ jobs:
       - name: Test retained, multidimensional, and selected-axis transforms
         run: |
           cargo test --locked -p apollo-fft --features wgpu,cuda --lib infrastructure::transport
-          cargo test --locked -p apollo-stft -p apollo-nufft --features apollo-stft/wgpu,apollo-nufft/wgpu
+          cargo test --locked -p apollo-stft -p apollo-nufft -p apollo-validation --features apollo-stft/wgpu,apollo-nufft/wgpu
           cargo check --locked -p apollo-fft --features wgpu --bench fft_prepared
 
   scope:
