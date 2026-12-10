@@ -1069,8 +1069,7 @@ checksum = "2304e00983f87ffb38b55b444b5e3b60a884b5d30c0fca7d82fe33449bbe55ea"
 [[package]]
 name = "hephaestus-core"
 version = "0.32.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "f677bdf080c40a9bf8b85c0f0b5efee81a6f8dc957b7eb6134a5e906a97dc1f0"
+source = "git+https://github.com/ryancinsight/hephaestus?rev=88cfe9210a73fc4b9c904b3717d60fd72a323c8a#88cfe9210a73fc4b9c904b3717d60fd72a323c8a"
 dependencies = [
  "aequitas",
  "eunomia",
@@ -1081,9 +1080,8 @@ dependencies = [
 
 [[package]]
 name = "hephaestus-cuda"
-version = "0.32.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "ba963934dadea70f4bd0bba6f00a6ab81418eb8be60e303e6b4bc13db6519bc8"
+version = "0.33.0"
+source = "git+https://github.com/ryancinsight/hephaestus?rev=88cfe9210a73fc4b9c904b3717d60fd72a323c8a#88cfe9210a73fc4b9c904b3717d60fd72a323c8a"
 dependencies = [
  "eunomia",
  "hephaestus-core",
@@ -1099,14 +1097,13 @@ dependencies = [
 [[package]]
 name = "hephaestus-wgpu"
 version = "0.32.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "9dfe9ab69e923ce8afbd3ea35504e551313239843d442954e0dffd510c43e585"
+source = "git+https://github.com/ryancinsight/hephaestus?rev=88cfe9210a73fc4b9c904b3717d60fd72a323c8a#88cfe9210a73fc4b9c904b3717d60fd72a323c8a"
 dependencies = [
  "eunomia",
- "futures",
  "hephaestus-core",
  "leto",
  "leto-ops",
+ "moirai-executor 0.12.0 (registry+https://github.com/rust-lang/crates.io-index)",
  "moirai-sync 0.12.0 (registry+https://github.com/rust-lang/crates.io-index)",
  "smallvec",
  "themis-topology 0.11.5",

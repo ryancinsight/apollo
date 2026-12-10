@@ -2,11 +2,54 @@
 
 use std::borrow::Cow;
 
-use hephaestus_core::{CudaC, KernelSource};
+use core::marker::PhantomData;
 
-use crate::infrastructure::transport::fft::kernel::{
-    BitReverse, Butterfly, FftEntry, FftKernel, Scale,
-};
+use eunomia::Pod;
+use hephaestus_core::{BindingDecl, CudaC, KernelInterface, KernelSource};
+
+use super::super::fft::kernel::{FftParams, WORKGROUP_SIZE};
+
+/// Dialect-independent identity of one FFT entry point.
+pub(crate) trait FftEntry {
+    const LABEL: &'static str;
+    const ENTRY: &'static str;
+}
+
+/// Zero-sized typed descriptor for one split-complex FFT operation.
+pub(crate) struct FftKernel<T, E>(PhantomData<(T, E)>);
+
+impl<T, E> FftKernel<T, E> {
+    pub(crate) const fn new() -> Self {
+        Self(PhantomData)
+    }
+}
+
+impl<T: Pod, E: FftEntry> KernelInterface for FftKernel<T, E> {
+    type Params = FftParams;
+    const LABEL: &'static str = E::LABEL;
+    const BINDINGS: &'static [BindingDecl] = &[
+        BindingDecl::read_write::<T>(),
+        BindingDecl::read_write::<T>(),
+    ];
+    const WORKGROUP: [u32; 3] = [WORKGROUP_SIZE, 1, 1];
+}
+
+pub(crate) struct BitReverse;
+pub(crate) struct Butterfly;
+pub(crate) struct Scale;
+
+impl FftEntry for BitReverse {
+    const LABEL: &'static str = "apollo-fft-bit-reverse";
+    const ENTRY: &'static str = "fft_bitrev";
+}
+impl FftEntry for Butterfly {
+    const LABEL: &'static str = "apollo-fft-butterfly";
+    const ENTRY: &'static str = "fft_forward";
+}
+impl FftEntry for Scale {
+    const LABEL: &'static str = "apollo-fft-scale";
+    const ENTRY: &'static str = "fft_scale";
+}
 
 /// Entries represented by the CUDA radix-two source.
 pub(crate) trait CudaFftEntry: FftEntry {}

@@ -6,6 +6,9 @@
 - Change class: [major] [arch]
 - Board item: `APOLLO-FFT-HEPHAESTUS-CUTOVER-2026-08-28`
 
+[Atlas ADR 0076](https://github.com/ryancinsight/atlas/blob/main/docs/adr/0076-accelerator-fft-ownership.md)
+supersedes the previous WGPU ownership decision.
+
 ## Context
 
 Apollo previously implemented a second dense WGPU FFT below

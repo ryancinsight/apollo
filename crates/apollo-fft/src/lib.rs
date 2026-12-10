@@ -80,3 +80,9 @@ pub use api::shift::*;
 
 #[cfg(feature = "cuda")]
 pub use infrastructure::transport::cuda::*;
+
+#[cfg(feature = "wgpu")]
+pub use infrastructure::transport::wgpu::{
+    FftDirection, FftLimit, FftOperands, FftOps, FftPlan, FftResource, WgpuFftOps,
+    WgpuFftRequirements, WgpuFftScalar, WgpuPreparedFft,
+};

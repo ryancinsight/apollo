@@ -1,8 +1,7 @@
 use crate::domain::report::{CpuFftReport, GpuFftReport, PrecisionRunReport};
-use hephaestus_core::{
-    ComputeDevice, FftDirection, FftOperands, FftOps, HephaestusError, StridedView,
-};
-use hephaestus_wgpu::{WgpuDevice, WgpuFftOps};
+use apollo_fft::{FftDirection, FftOperands, FftOps, WgpuFftOps};
+use hephaestus_core::{ComputeDevice, HephaestusError, StridedView};
+use hephaestus_wgpu::WgpuDevice;
 use leto::{self, Array1, Array3, Layout, Storage};
 
 use super::benchmark::precision_profile_reports;

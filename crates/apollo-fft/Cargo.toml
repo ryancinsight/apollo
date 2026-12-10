@@ -93,5 +93,10 @@ name = "twiddless_comparison"
 harness = false
 required-features = ["kernel-strategy-bench"]
 
+[[bench]]
+name = "fft_prepared"
+harness = false
+required-features = ["wgpu"]
+
 [lints]
 workspace = true

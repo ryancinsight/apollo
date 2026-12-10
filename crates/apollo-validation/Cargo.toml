@@ -48,7 +48,7 @@ mnemosyne-memory = [
 ]
 
 [dependencies]
-apollo-fft = { version = "0.31.0", path = "../apollo-fft" }
+apollo-fft = { version = "0.31.0", path = "../apollo-fft", features = ["wgpu"] }
 apollo-nufft = { version = "0.12.0", path = "../apollo-nufft", features = ["wgpu"] }
 apollo-dctdst = { version = "0.14.0", path = "../apollo-dctdst" }
 apollo-dht = { version = "0.14.0", path = "../apollo-dht" }

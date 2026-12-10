@@ -3,7 +3,12 @@ struct FftParams {
     unsigned int stage;
     unsigned int inverse;
     unsigned int batch_count;
+    unsigned int root_half;
+    unsigned int scale_index;
+    unsigned int padding[2];
 };
+
+static_assert(sizeof(FftParams) == 32, "FFT parameter layout must match Rust and WGSL");
 
 __device__ unsigned int fft_bit_reverse(unsigned int value, unsigned int bits) {
     return bits == 0U ? value : __brev(value) >> (32U - bits);

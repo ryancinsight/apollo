@@ -106,7 +106,7 @@ leto = { version = "0.52.0" }
 leto-ops = { version = "0.52.0" }
 hephaestus-wgpu = { version = "0.32.0" }
 hephaestus-core = { version = "0.32.0" }
-hephaestus-cuda = { version = "0.32.0" }
+hephaestus-cuda = { version = "0.33.0" }
 proc-macro2 = "1.0.106"
 once_cell = "1.21.4"
 parking_lot = "0.12.5"
@@ -138,7 +138,6 @@ syn = { version = "2.0.118", features = ["full"] }
 # (ADR 0043). `std` supplies the platform detection backends.
 themis = { package = "themis-topology", version = "0.11.1", default-features = false, features = ["std"] }
 thiserror = "2.0.18"
-# Hephaestus 0.15 owns Apollo's WGPU 30 device contract.
 
 [workspace.lints.rust]
 missing_docs = "warn"
@@ -206,3 +205,11 @@ uninlined_format_args = "allow"
 unwrap_used = "deny"
 
 # ATLAS-PATH-DEP-AUDIT-2 round-4 closure
+
+
+# Qualify the retained-dispatch API before its registry release. Use one
+# Hephaestus revision for each backend and its typed core.
+[patch.crates-io]
+hephaestus-core = { git = "https://github.com/ryancinsight/hephaestus", rev = "88cfe9210a73fc4b9c904b3717d60fd72a323c8a" }
+hephaestus-wgpu = { git = "https://github.com/ryancinsight/hephaestus", rev = "88cfe9210a73fc4b9c904b3717d60fd72a323c8a" }
+hephaestus-cuda = { git = "https://github.com/ryancinsight/hephaestus", rev = "88cfe9210a73fc4b9c904b3717d60fd72a323c8a" }

@@ -1,14 +1,11 @@
 //! Retained Hephaestus plans and grouped NUFFT-domain dispatch state.
 
+use apollo_fft::{FftDirection, FftOperands, FftOps, WgpuFftOps, WgpuPreparedFft};
 use eunomia::{Complex32, Pod};
 use hephaestus_core::{
-    DispatchGrid, FftDirection, FftOperands, FftOps, GroupedBinding, GroupedKernelDevice,
-    GroupedKernelSource, StridedView, Wgsl,
+    DispatchGrid, GroupedBinding, GroupedKernelDevice, GroupedKernelSource, StridedView, Wgsl,
 };
-use hephaestus_wgpu::{
-    WgpuBoundGroupedDispatch, WgpuBuffer, WgpuDevice, WgpuFftOps, WgpuGroupedSequence,
-    WgpuPreparedFft,
-};
+use hephaestus_wgpu::{WgpuBoundGroupedDispatch, WgpuBuffer, WgpuDevice, WgpuGroupedSequence};
 use leto::Layout;
 
 use super::super::descriptors::{
