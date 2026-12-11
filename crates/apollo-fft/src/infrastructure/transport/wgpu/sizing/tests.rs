@@ -3,7 +3,37 @@ use crate::infrastructure::transport::wgpu::{plan_fft_shape, FftDirection};
 
 #[test]
 fn capacity_is_exact_at_byte_and_workgroup_boundaries() {
-    crate::infrastructure::transport::wgpu::run_cases(&[("exact_limits", exact_limits as fn())]);
+    crate::infrastructure::transport::wgpu::run_cases(&[
+        ("exact_limits", exact_limits as fn()),
+        (
+            "half_operand_capacity_counts_copy_padding",
+            half_operand_capacity_counts_copy_padding as fn(),
+        ),
+    ]);
+}
+
+fn half_operand_capacity_counts_copy_padding() {
+    let plan = plan_fft_shape([1, 32_767], FftDirection::Forward, &[0]).expect("identity axis");
+    let sizing = Sizing::new::<eunomia::F16, 2>(&plan, limits(65_536), 65_536, 256)
+        .expect("the padded backing buffer fits the inclusive ceiling");
+    assert_eq!(sizing.requirements.operand_bytes, 65_536);
+
+    for (buffer_limit, binding_limit, expected) in [
+        (65_535, 65_536, FftLimit::BufferBytes),
+        (65_536, 65_535, FftLimit::StorageBindingBytes),
+    ] {
+        let result =
+            Sizing::new::<eunomia::F16, 2>(&plan, limits(buffer_limit), binding_limit, 256);
+        assert!(matches!(
+            result,
+            Err(crate::WgpuError::FftCapacityExceeded {
+                resource: FftResource::Volume,
+                required: 65_536,
+                limit: 65_535,
+                limiting_quantity,
+            }) if limiting_quantity == expected
+        ));
+    }
 }
 
 fn limits(max_buffer_size: u64) -> DeviceLimits {

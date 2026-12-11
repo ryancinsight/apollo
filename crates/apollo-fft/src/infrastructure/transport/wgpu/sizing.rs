@@ -16,8 +16,9 @@ use super::{
 };
 
 /// Exact storage and dispatch requirements of a WGPU dense split-complex FFT.
-/// All byte counts describe one buffer. Complex pairs use two buffers of the
-/// same size. Per-axis values follow the input shape axis order.
+/// All byte counts describe one buffer, including WGPU copy-alignment padding.
+/// Complex pairs use two buffers of the same size. Per-axis values follow the
+/// input shape axis order.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[non_exhaustive]
 pub struct WgpuFftRequirements {
@@ -120,6 +121,9 @@ impl Sizing {
             )?;
             let bytes = (elements as u64)
                 .checked_mul(core::mem::size_of::<T>() as u64)
+                .and_then(|bytes| {
+                    bytes.checked_next_multiple_of(hephaestus_wgpu::wgpu::COPY_BUFFER_ALIGNMENT)
+                })
                 .ok_or_else(|| invalid(format!("FFT {resource} byte count overflows")))?;
             require(
                 resource,

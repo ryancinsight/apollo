@@ -249,7 +249,11 @@ mod tests {
     fn cuda_or_skip() -> Option<CudaDevice> {
         match CudaDevice::try_default() {
             Ok(device) => Some(device),
-            Err(HephaestusError::AdapterUnavailable { .. }) => None,
+            Err(HephaestusError::AdapterUnavailable { .. })
+                if std::env::var_os("HEPHAESTUS_CUDA_REQUIRE_DEVICE").is_none() =>
+            {
+                None
+            }
             Err(error) => {
                 panic!("CUDA FFT device-present regression requires a working provider: {error}");
             }
@@ -260,7 +264,11 @@ mod tests {
     fn wgpu_or_skip() -> Option<hephaestus_wgpu::WgpuDevice> {
         match hephaestus_wgpu::WgpuDevice::try_default("apollo-fft-cuda-wgpu-differential") {
             Ok(device) => Some(device),
-            Err(HephaestusError::AdapterUnavailable { .. }) => None,
+            Err(HephaestusError::AdapterUnavailable { .. })
+                if std::env::var_os("HEPHAESTUS_WGPU_REQUIRE_DEVICE").is_none() =>
+            {
+                None
+            }
             Err(error) => {
                 panic!("WGPU FFT differential requires a working provider: {error}");
             }
