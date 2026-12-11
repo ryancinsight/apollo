@@ -172,7 +172,7 @@ dependencies = [
 
 [[package]]
 name = "apollo-fft"
-version = "0.31.0"
+version = "0.32.0"
 dependencies = [
  "apollo-bench",
  "apollo-fft-macros",
@@ -331,7 +331,7 @@ dependencies = [
 
 [[package]]
 name = "apollo-nufft"
-version = "0.12.0"
+version = "0.13.0"
 dependencies = [
  "aequitas",
  "apollo-bench",
@@ -464,7 +464,7 @@ dependencies = [
 
 [[package]]
 name = "apollo-stft"
-version = "0.13.0"
+version = "0.14.0"
 dependencies = [
  "apollo-bench",
  "apollo-fft",
@@ -483,7 +483,7 @@ dependencies = [
 
 [[package]]
 name = "apollo-validation"
-version = "0.7.0"
+version = "0.8.0"
 dependencies = [
  "apollo-czt",
  "apollo-dctdst",
@@ -1068,8 +1068,9 @@ checksum = "2304e00983f87ffb38b55b444b5e3b60a884b5d30c0fca7d82fe33449bbe55ea"
 
 [[package]]
 name = "hephaestus-core"
-version = "0.32.0"
-source = "git+https://github.com/ryancinsight/hephaestus?rev=88cfe9210a73fc4b9c904b3717d60fd72a323c8a#88cfe9210a73fc4b9c904b3717d60fd72a323c8a"
+version = "0.33.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "ddd996891a83880148eacc1b8b3e6aa81f8fa7bed96549e84e6ae879c14af73c"
 dependencies = [
  "aequitas",
  "eunomia",
@@ -1081,7 +1082,8 @@ dependencies = [
 [[package]]
 name = "hephaestus-cuda"
 version = "0.33.0"
-source = "git+https://github.com/ryancinsight/hephaestus?rev=88cfe9210a73fc4b9c904b3717d60fd72a323c8a#88cfe9210a73fc4b9c904b3717d60fd72a323c8a"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "830714ddb8babbdda7a666164087b5cde7fe52186665b8ae94352dda968e46aa"
 dependencies = [
  "eunomia",
  "hephaestus-core",
@@ -1096,8 +1098,9 @@ dependencies = [
 
 [[package]]
 name = "hephaestus-wgpu"
-version = "0.32.0"
-source = "git+https://github.com/ryancinsight/hephaestus?rev=88cfe9210a73fc4b9c904b3717d60fd72a323c8a#88cfe9210a73fc4b9c904b3717d60fd72a323c8a"
+version = "0.33.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "8bdfe44695189705df2146b3892bdd73a28f10584df668ad212518174fe55371"
 dependencies = [
  "eunomia",
  "hephaestus-core",
