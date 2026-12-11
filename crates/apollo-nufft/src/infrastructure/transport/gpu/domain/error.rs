@@ -12,6 +12,9 @@ pub enum NufftWgpuError {
     /// Provider acquisition, allocation, dispatch, or transfer failed.
     #[error(transparent)]
     Provider(#[from] HephaestusError),
+    /// The dense FFT plan exceeded the accelerator's capacity.
+    #[error(transparent)]
+    Fft(apollo_fft::WgpuError),
     /// Plan parameters are invalid for WGPU execution.
     #[error("invalid NUFFT WGPU plan: reason={message}")]
     InvalidPlan {
@@ -38,4 +41,13 @@ pub enum NufftWgpuError {
         /// Requested operation name.
         operation: &'static str,
     },
+}
+
+impl From<apollo_fft::WgpuError> for NufftWgpuError {
+    fn from(error: apollo_fft::WgpuError) -> Self {
+        match error {
+            apollo_fft::WgpuError::Provider(error) => Self::Provider(error),
+            error => Self::Fft(error),
+        }
+    }
 }

@@ -1,14 +1,11 @@
 //! Reusable typed Hephaestus storage and prepared STFT dispatch state.
 
-use apollo_fft::{WgpuError, WgpuResult};
+use apollo_fft::{
+    FftDirection, FftOperands, FftOps, WgpuError, WgpuFftOps, WgpuPreparedFft, WgpuResult,
+};
 use eunomia::layout::cast_slice;
-use hephaestus_core::{
-    ComputeDevice, FftDirection, FftOperands, FftOps, GroupedBinding, GroupedKernelDevice,
-    StridedView,
-};
-use hephaestus_wgpu::{
-    WgpuBoundGroupedDispatch, WgpuBuffer, WgpuDevice, WgpuFftOps, WgpuPreparedFft,
-};
+use hephaestus_core::{ComputeDevice, GroupedBinding, GroupedKernelDevice, StridedView};
+use hephaestus_wgpu::{WgpuBoundGroupedDispatch, WgpuBuffer, WgpuDevice};
 use leto::Layout;
 
 use super::kernel::{

@@ -1,6 +1,6 @@
 [package]
 name = "apollo-validation"
-version = "0.7.0"
+version = "0.8.0"
 rust-version.workspace = true
 edition = "2021"
 license = "MIT"
@@ -48,8 +48,8 @@ mnemosyne-memory = [
 ]
 
 [dependencies]
-apollo-fft = { version = "0.31.0", path = "../apollo-fft" }
-apollo-nufft = { version = "0.12.0", path = "../apollo-nufft", features = ["wgpu"] }
+apollo-fft = { version = "0.32.0", path = "../apollo-fft", features = ["wgpu"] }
+apollo-nufft = { version = "0.13.0", path = "../apollo-nufft", features = ["wgpu"] }
 apollo-dctdst = { version = "0.14.0", path = "../apollo-dctdst" }
 apollo-dht = { version = "0.14.0", path = "../apollo-dht" }
 apollo-ntt = { version = "0.13.0", path = "../apollo-ntt" }
@@ -65,7 +65,7 @@ apollo-mellin = { version = "0.15.0", path = "../apollo-mellin" }
 apollo-radon = { version = "0.14.0", path = "../apollo-radon" }
 apollo-sft = { version = "0.13.0", path = "../apollo-sft" }
 apollo-sht = { version = "0.11.0", path = "../apollo-sht" }
-apollo-stft = { version = "0.13.0", path = "../apollo-stft" }
+apollo-stft = { version = "0.14.0", path = "../apollo-stft" }
 serde = { workspace = true }
 serde_json.workspace = true
 melinoe = { workspace = true }

@@ -15,6 +15,19 @@ pub enum WgpuError {
     #[error("accelerator provider: {0}")]
     Provider(#[from] HephaestusError),
 
+    /// A dense FFT resource exceeds an inclusive device limit.
+    #[error("FFT {resource} requires {required}, exceeding device {limiting_quantity}={limit}")]
+    FftCapacityExceeded {
+        /// Resource that could not fit.
+        resource: super::super::wgpu::FftResource,
+        /// Quantity required by the selected strategy.
+        required: u64,
+        /// Inclusive device ceiling in the same units.
+        limit: u64,
+        /// Which limit supplies the units and ceiling.
+        limiting_quantity: super::super::wgpu::FftLimit,
+    },
+
     /// The requested operation is unavailable for the selected capability set.
     #[error("{operation} is unsupported by the current WGPU capability set")]
     UnsupportedExecution {

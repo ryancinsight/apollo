@@ -4,10 +4,8 @@ use hephaestus_core::{Binding, CommandStream, ComputeDevice, DispatchGrid, Kerne
 use hephaestus_cuda::{CudaBuffer, CudaDevice, CudaPrepared};
 use leto::Array1;
 
-use crate::infrastructure::transport::fft::{
-    kernel::{BitReverse, Butterfly, FftKernel, Scale, WORKGROUP_SIZE},
-    stages::RadixStages,
-};
+use super::super::fft::{kernel::WORKGROUP_SIZE, stages::RadixStages};
+use super::kernel::{BitReverse, Butterfly, FftKernel, Scale};
 use crate::{ApolloError, ApolloResult, Complex32};
 
 /// One-dimensional f32 split-complex FFT plan on a typed CUDA device.
@@ -92,8 +90,8 @@ impl CudaFft1d {
             bit_reverse,
             butterfly,
             scale,
-            forward: RadixStages::radix_two(length_u32, 1, false),
-            inverse: RadixStages::radix_two(length_u32, 1, true),
+            forward: RadixStages::radix_two(length_u32, 1, false, 0, 0),
+            inverse: RadixStages::radix_two(length_u32, 1, true, 0, 0),
             host_real: vec![0.0; length],
             host_imaginary: vec![0.0; length],
         })
@@ -251,7 +249,11 @@ mod tests {
     fn cuda_or_skip() -> Option<CudaDevice> {
         match CudaDevice::try_default() {
             Ok(device) => Some(device),
-            Err(HephaestusError::AdapterUnavailable { .. }) => None,
+            Err(HephaestusError::AdapterUnavailable { .. })
+                if std::env::var_os("HEPHAESTUS_CUDA_REQUIRE_DEVICE").is_none() =>
+            {
+                None
+            }
             Err(error) => {
                 panic!("CUDA FFT device-present regression requires a working provider: {error}");
             }
@@ -262,7 +264,11 @@ mod tests {
     fn wgpu_or_skip() -> Option<hephaestus_wgpu::WgpuDevice> {
         match hephaestus_wgpu::WgpuDevice::try_default("apollo-fft-cuda-wgpu-differential") {
             Ok(device) => Some(device),
-            Err(HephaestusError::AdapterUnavailable { .. }) => None,
+            Err(HephaestusError::AdapterUnavailable { .. })
+                if std::env::var_os("HEPHAESTUS_WGPU_REQUIRE_DEVICE").is_none() =>
+            {
+                None
+            }
             Err(error) => {
                 panic!("WGPU FFT differential requires a working provider: {error}");
             }
@@ -375,8 +381,8 @@ mod tests {
     #[cfg(feature = "wgpu")]
     #[test]
     fn cuda_forward_matches_wgpu_when_devices_exist() {
-        use hephaestus_core::{ComputeDevice, FftDirection, FftOperands, FftOps, StridedView};
-        use hephaestus_wgpu::WgpuFftOps;
+        use crate::{FftDirection, FftOperands, FftOps, WgpuFftOps};
+        use hephaestus_core::{ComputeDevice, StridedView};
         use leto::Layout;
 
         let Some(cuda_device) = cuda_or_skip() else {

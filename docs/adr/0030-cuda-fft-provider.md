@@ -4,6 +4,9 @@
 - Date: 2026-07-16
 - Change class: pre-1.0 breaking provider-surface extension
 
+[Atlas ADR 0076](https://github.com/ryancinsight/atlas/blob/main/docs/adr/0076-accelerator-fft-ownership.md)
+extends Apollo ownership to WGPU and supersedes the split backend policy.
+
 ## Context
 
 Apollo's FFT backend contract described CPU and WGPU implementations, while the

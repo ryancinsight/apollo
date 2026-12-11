@@ -172,7 +172,7 @@ dependencies = [
 
 [[package]]
 name = "apollo-fft"
-version = "0.31.0"
+version = "0.32.0"
 dependencies = [
  "apollo-bench",
  "apollo-fft-macros",
@@ -331,7 +331,7 @@ dependencies = [
 
 [[package]]
 name = "apollo-nufft"
-version = "0.12.0"
+version = "0.13.0"
 dependencies = [
  "aequitas",
  "apollo-bench",
@@ -464,7 +464,7 @@ dependencies = [
 
 [[package]]
 name = "apollo-stft"
-version = "0.13.0"
+version = "0.14.0"
 dependencies = [
  "apollo-bench",
  "apollo-fft",
@@ -483,7 +483,7 @@ dependencies = [
 
 [[package]]
 name = "apollo-validation"
-version = "0.7.0"
+version = "0.8.0"
 dependencies = [
  "apollo-czt",
  "apollo-dctdst",
@@ -1068,9 +1068,9 @@ checksum = "2304e00983f87ffb38b55b444b5e3b60a884b5d30c0fca7d82fe33449bbe55ea"
 
 [[package]]
 name = "hephaestus-core"
-version = "0.32.0"
+version = "0.33.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "f677bdf080c40a9bf8b85c0f0b5efee81a6f8dc957b7eb6134a5e906a97dc1f0"
+checksum = "ddd996891a83880148eacc1b8b3e6aa81f8fa7bed96549e84e6ae879c14af73c"
 dependencies = [
  "aequitas",
  "eunomia",
@@ -1081,9 +1081,9 @@ dependencies = [
 
 [[package]]
 name = "hephaestus-cuda"
-version = "0.32.0"
+version = "0.33.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "ba963934dadea70f4bd0bba6f00a6ab81418eb8be60e303e6b4bc13db6519bc8"
+checksum = "830714ddb8babbdda7a666164087b5cde7fe52186665b8ae94352dda968e46aa"
 dependencies = [
  "eunomia",
  "hephaestus-core",
@@ -1098,15 +1098,15 @@ dependencies = [
 
 [[package]]
 name = "hephaestus-wgpu"
-version = "0.32.0"
+version = "0.33.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "9dfe9ab69e923ce8afbd3ea35504e551313239843d442954e0dffd510c43e585"
+checksum = "8bdfe44695189705df2146b3892bdd73a28f10584df668ad212518174fe55371"
 dependencies = [
  "eunomia",
- "futures",
  "hephaestus-core",
  "leto",
  "leto-ops",
+ "moirai-executor 0.12.0 (registry+https://github.com/rust-lang/crates.io-index)",
  "moirai-sync 0.12.0 (registry+https://github.com/rust-lang/crates.io-index)",
  "smallvec",
  "themis-topology 0.11.5",
@@ -2708,9 +2708,9 @@ checksum = "94143f37725109f92c262ed2cf5e59bce7498c01bcc1502d7b9afe439a4e9f49"
 
 [[package]]
 name = "serde"
-version = "1.0.229"
+version = "1.0.230"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "4148590afebada386688f18773da617792bf2ef03ffc1e4cbd2b1d45b023e0ba"
+checksum = "8437a8b4601ee770ce0c773480d21c760ee62f8fd64acfa662c4ab70a984f7a9"
 dependencies = [
  "serde_core",
  "serde_derive",
@@ -2718,18 +2718,18 @@ dependencies = [
 
 [[package]]
 name = "serde_core"
-version = "1.0.229"
+version = "1.0.230"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "67dca2c9c51e58a4791a4b1ed58308b39c64224d349a935ab5039aa360942a48"
+checksum = "10d1b8f4d9b0d838d1d99669695e4f1624eee663c864b8082bf19e9ee97d9d28"
 dependencies = [
  "serde_derive",
 ]
 
 [[package]]
 name = "serde_derive"
-version = "1.0.229"
+version = "1.0.230"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "e7a5d71263a5a7d47b41f6b3f06ba276f10cc18b0931f1799f710578e2309348"
+checksum = "b0ae7ca74a3d1f19b1f0505dd53c9be96d8f4b54175516764124da7422cfb85e"
 dependencies = [
  "proc-macro2",
  "quote",
