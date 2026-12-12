@@ -10,6 +10,7 @@ mod descriptors;
 mod direct;
 mod fast;
 mod fast_support;
+mod gridding;
 
 pub use buffers::{NufftGpuBuffers1D, NufftGpuBuffers3D};
 #[cfg(any(test, feature = "diagnostics"))]

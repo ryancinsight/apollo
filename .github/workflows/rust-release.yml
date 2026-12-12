@@ -100,7 +100,7 @@ jobs:
           "apollo-leto-interop":"0.22.0",
           "apollo-mellin":"0.15.0",
           "apollo-ntt":"0.13.0",
-          "apollo-nufft":"0.13.0",
+          "apollo-nufft":"0.13.1",
           "apollo-qft":"0.13.0",
           "apollo-radon":"0.14.0",
           "apollo-sdft":"0.12.0",

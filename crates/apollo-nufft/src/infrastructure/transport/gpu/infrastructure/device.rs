@@ -35,7 +35,7 @@ impl NufftWgpuBackend {
 
     /// Return the Hephaestus limits required by the fast NUFFT kernels.
     ///
-    /// The fast one- and three-dimensional shader descriptors bind seven
+    /// The three-dimensional local gridding descriptor binds seven
     /// storage buffers in one stage. The returned request preserves the
     /// provider default limits and raises only that lower bound.
     #[must_use]

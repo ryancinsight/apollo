@@ -35,40 +35,26 @@ pub(crate) struct NufftParams {
 
 #[repr(C)]
 #[derive(Clone, Copy, Debug, Pod, Zeroable)]
-pub(crate) struct FastNufftParams {
-    pub(crate) n: u32,
-    pub(crate) m: u32,
-    pub(crate) sample_count: u32,
-    pub(crate) kernel_width: u32,
-    pub(crate) length: f32,
-    pub(crate) beta: f32,
-    pub(crate) i0_beta: f32,
-    pub(crate) padding: f32,
+pub(crate) struct ModeParams {
+    pub(crate) shape: [u32; 3],
+    pub(crate) oversampled: [u32; 3],
+    padding: [u32; 2],
 }
 
-#[repr(C)]
-#[derive(Clone, Copy, Debug, Pod, Zeroable)]
-pub(crate) struct FastNufftParams3D {
-    pub(crate) nx: u32,
-    pub(crate) ny: u32,
-    pub(crate) nz: u32,
-    pub(crate) mx: u32,
-    pub(crate) my: u32,
-    pub(crate) mz: u32,
-    pub(crate) sample_count: u32,
-    pub(crate) kernel_width: u32,
-    pub(crate) lx: f32,
-    pub(crate) ly: f32,
-    pub(crate) lz: f32,
-    pub(crate) beta: f32,
-    pub(crate) i0_beta: f32,
-    pub(crate) padding: [f32; 3],
+impl ModeParams {
+    // FastConfiguration validates all six dimensions against the shader index type.
+    pub(crate) fn new(shape: [usize; 3], oversampled: [usize; 3]) -> Self {
+        Self {
+            shape: shape.map(|n| n as u32),
+            oversampled: oversampled.map(|n| n as u32),
+            padding: [0; 2],
+        }
+    }
 }
 
 const _: () = assert!(mem::size_of::<Position3Pod>() == 16);
 const _: () = assert!(mem::size_of::<NufftParams>() == 32);
-const _: () = assert!(mem::size_of::<FastNufftParams>() == 32);
-const _: () = assert!(mem::size_of::<FastNufftParams3D>() == 64);
+const _: () = assert!(mem::size_of::<ModeParams>() == 32);
 
 pub(crate) trait DirectOperation {
     const LABEL: &'static str;
@@ -124,115 +110,54 @@ impl<O: DirectOperation> KernelSource<Wgsl> for DirectKernel<O> {
     }
 }
 
-pub(crate) trait FastOperation {
-    const LABEL: &'static str;
+pub(super) trait ModeOperation {
     const ENTRY: &'static str;
 }
 
-pub(crate) struct SpreadOne;
-pub(crate) struct ExtractOne;
-pub(crate) struct LoadOne;
-pub(crate) struct InterpolateOne;
-pub(crate) struct SpreadThree;
-pub(crate) struct ExtractThree;
-pub(crate) struct LoadThree;
-pub(crate) struct InterpolateThree;
+pub(super) struct Extract;
+pub(super) struct Load;
 
-impl FastOperation for SpreadOne {
-    const LABEL: &'static str = "apollo-nufft-fast-type1-spread-1d";
-    const ENTRY: &'static str = "fast_type1_spread_1d";
+impl ModeOperation for Extract {
+    const ENTRY: &'static str = "extract";
 }
-impl FastOperation for ExtractOne {
-    const LABEL: &'static str = "apollo-nufft-fast-type1-extract-1d";
-    const ENTRY: &'static str = "fast_type1_extract_1d";
-}
-impl FastOperation for LoadOne {
-    const LABEL: &'static str = "apollo-nufft-fast-type2-load-1d";
-    const ENTRY: &'static str = "fast_type2_load_1d";
-}
-impl FastOperation for InterpolateOne {
-    const LABEL: &'static str = "apollo-nufft-fast-type2-interpolate-1d";
-    const ENTRY: &'static str = "fast_type2_interpolate_1d";
-}
-impl FastOperation for SpreadThree {
-    const LABEL: &'static str = "apollo-nufft-fast-type1-spread-3d";
-    const ENTRY: &'static str = "fast_type1_spread_3d";
-}
-impl FastOperation for ExtractThree {
-    const LABEL: &'static str = "apollo-nufft-fast-type1-extract-3d";
-    const ENTRY: &'static str = "fast_type1_extract_3d";
-}
-impl FastOperation for LoadThree {
-    const LABEL: &'static str = "apollo-nufft-fast-type2-load-3d";
-    const ENTRY: &'static str = "fast_type2_load_3d";
-}
-impl FastOperation for InterpolateThree {
-    const LABEL: &'static str = "apollo-nufft-fast-type2-interpolate-3d";
-    const ENTRY: &'static str = "fast_type2_interpolate_3d";
+impl ModeOperation for Load {
+    const ENTRY: &'static str = "load_modes";
 }
 
-pub(crate) struct FastOneKernel<O>(PhantomData<O>);
+pub(super) struct ModeKernel<O, const R: usize>(pub(super) PhantomData<O>);
 
-impl<O> FastOneKernel<O> {
-    pub(crate) const fn new() -> Self {
-        Self(PhantomData)
-    }
-}
-
-impl<O: FastOperation> GroupedKernelInterface for FastOneKernel<O> {
-    type Params = FastNufftParams;
-    const LABEL: &'static str = O::LABEL;
+impl<O: ModeOperation, const R: usize> GroupedKernelInterface for ModeKernel<O, R> {
+    type Params = ModeParams;
+    const LABEL: &'static str = if R == 1 {
+        "apollo-nufft-modes-1d"
+    } else {
+        "apollo-nufft-modes-3d"
+    };
     const BINDINGS: &'static [GroupedBindingDecl] = &[
-        GroupedBindingDecl::read_only::<Complex32>(0, 0),
+        GroupedBindingDecl::read_only::<f32>(0, 0),
         GroupedBindingDecl::read_only::<Complex32>(0, 1),
         GroupedBindingDecl::read_write::<f32>(0, 2),
         GroupedBindingDecl::read_write::<f32>(0, 3),
-        GroupedBindingDecl::read_only::<Complex32>(0, 4),
-        GroupedBindingDecl::read_write::<Complex32>(0, 5),
-        GroupedBindingDecl::read_only::<Complex32>(0, 6),
+        GroupedBindingDecl::read_write::<Complex32>(0, 4),
     ];
     const PARAM_GROUP: u32 = 1;
     const PARAM_BINDING: u32 = 0;
     const WORKGROUP: [u32; 3] = [WORKGROUP_SIZE, 1, 1];
 }
 
-impl<O: FastOperation> GroupedKernelSource<Wgsl> for FastOneKernel<O> {
+impl<O: ModeOperation, const R: usize> GroupedKernelSource<Wgsl> for ModeKernel<O, R> {
     const ENTRY: &'static str = O::ENTRY;
-
     fn source(&self) -> Cow<'static, str> {
-        Cow::Borrowed(include_str!("../shaders/nufft_fast_1d.wgsl"))
-    }
-}
-
-pub(crate) struct FastThreeKernel<O>(PhantomData<O>);
-
-impl<O> FastThreeKernel<O> {
-    pub(crate) const fn new() -> Self {
-        Self(PhantomData)
-    }
-}
-
-impl<O: FastOperation> GroupedKernelInterface for FastThreeKernel<O> {
-    type Params = FastNufftParams3D;
-    const LABEL: &'static str = O::LABEL;
-    const BINDINGS: &'static [GroupedBindingDecl] = &[
-        GroupedBindingDecl::read_only::<Position3Pod>(0, 0),
-        GroupedBindingDecl::read_only::<Complex32>(0, 1),
-        GroupedBindingDecl::read_write::<f32>(0, 2),
-        GroupedBindingDecl::read_write::<f32>(0, 3),
-        GroupedBindingDecl::read_only::<f32>(0, 4),
-        GroupedBindingDecl::read_write::<Complex32>(0, 5),
-        GroupedBindingDecl::read_only::<Complex32>(0, 6),
-    ];
-    const PARAM_GROUP: u32 = 1;
-    const PARAM_BINDING: u32 = 0;
-    const WORKGROUP: [u32; 3] = [WORKGROUP_SIZE, 1, 1];
-}
-
-impl<O: FastOperation> GroupedKernelSource<Wgsl> for FastThreeKernel<O> {
-    const ENTRY: &'static str = O::ENTRY;
-
-    fn source(&self) -> Cow<'static, str> {
-        Cow::Borrowed(include_str!("../shaders/nufft_fast_3d.wgsl"))
+        Cow::Borrowed(if R == 1 {
+            concat!(
+                include_str!("../shaders/modes.wgsl"),
+                include_str!("../shaders/nufft_fast_1d.wgsl")
+            )
+        } else {
+            concat!(
+                include_str!("../shaders/modes.wgsl"),
+                include_str!("../shaders/nufft_fast_3d.wgsl")
+            )
+        })
     }
 }

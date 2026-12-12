@@ -1,5 +1,15 @@
 # Changelog
 
+## apollo-nufft 0.13.1
+
+### Fixed
+
+- [patch] Replace exhaustive WGPU Type-1 and Type-2 gathers in 1D and 3D
+  with deterministic local gridding and shared coordinate plans. Preserve
+  unnormalized Fourier sums, reject nonfinite positions and retain valid
+  weights immediately inside an open endpoint. Floating-point summation
+  order changes. The public API is unchanged. [#783](https://github.com/ryancinsight/apollo/issues/783)
+
 ## [0.31.0] - Aequitas 0.5 provider migration
 
 ### Breaking
