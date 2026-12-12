@@ -15,7 +15,10 @@ residues. For m<2w evaluate each cell once at its nearest periodic displacement,
 preserving the prior small-grid convention. Use the physical f64 period for
 host reduction before extracting an integer start and a bounded f32 fraction.
 An absolute grid coordinate rounded to f32 would lose fractional bits as m
-grows. All device weights, gridding and FFT arithmetic remain f32.
+grows. Two fused product residuals distinguish an exact integer from a
+quotient that only rounded to one. For the open endpoint test use the
+fraction before subtracting the tap index. Otherwise an interior weight
+can round to the excluded boundary. All device weights, gridding and FFT arithmetic remain f32.
 
 Bin by the vector of first residues with side w. For cell g, admissible starts
 lie in [g-K+1,g] modulo m. Split a wrapped interval at the seam, visit each
@@ -79,22 +82,25 @@ On Apple M4 Max, Metal, Rust 1.97.0, σ=2 and w=6, the following are
 end-to-end milliseconds including transfers, FFT and readback. Each entry
 is the median of six run medians. Each run discards one warm-up and times
 11 calls. Order was ABBA, BAAB, ABBA with A the baseline. Shared-host load
-varied. In the first row the run medians ranged from 1.897 to 3.615 ms
-before and 0.241 to 0.763 ms after. The direct column uses the candidate's
+varied. In the first row the run medians ranged from 1.906 to 2.924 ms
+before and 0.224 to 0.505 ms after. The direct column uses the candidate's
 public direct call, which includes allocation. Replanning changes one
 point per call. One-shot execution constructs a workspace on every call.
 
 | Shape and samples | Direction | Old warm | Local warm | Replan | Old one-shot | Local one-shot | Direct |
 |---|---|---:|---:|---:|---:|---:|---:|
-| 1024, 10000 spread out | 1 | 2.769 | 0.363 | 0.722 | 10.122 | 8.375 | 2.222 |
-| | 2 | 0.895 | 0.259 | 0.511 | 9.035 | 8.173 | 0.561 |
-| 1024, 10000 in one cell | 1 | 13.474 | 0.307 | 0.663 | 21.209 | 8.551 | 2.797 |
-| | 2 | 0.430 | 0.199 | 0.333 | 7.956 | 8.247 | 0.607 |
-| 16³, 2048 | 1 | 4.226 | 0.675 | 1.790 | 12.663 | 9.481 | 2.011 |
-| | 2 | 24.568 | 0.688 | 0.795 | 32.941 | 10.242 | 2.556 |
+| 1024, 10000 spread out | 1 | 1.982 | 0.370 | 0.709 | 10.002 | 9.053 | 2.773 |
+|  | 2 | 0.771 | 0.261 | 0.531 | 8.922 | 8.977 | 0.682 |
+| 1024, 10000 in one cell | 1 | 13.478 | 0.367 | 0.573 | 21.394 | 9.053 | 3.317 |
+|  | 2 | 0.401 | 0.214 | 0.346 | 8.458 | 8.681 | 0.691 |
+| 16³, 2048 | 1 | 4.263 | 0.646 | 1.119 | 13.046 | 10.324 | 2.073 |
+|  | 2 | 24.619 | 0.671 | 0.925 | 33.512 | 10.717 | 2.616 |
 
 All warm medians improved. Setup still dominates one-shot execution, and
-clustered one-shot Type-2 increased by 0.291 ms. The 1024-point dispersed
+1D one-shot Type-2 rose by 0.055 ms dispersed and 0.223 ms clustered.
+Those differences are within the observed timing ranges. The unchanged
+direct shader also varied between binaries, so avoid extrapolating
+small differences or using the direct column to infer shader throughput. The 1024-point dispersed
 fixture gives 169952 bin candidates, 120000 tap slots and 119687 nonzero
 weights because 313 samples are on cells. The old path visited 20480000
 pairs per direction. These counts do not predict wall time directly.
@@ -115,10 +121,10 @@ samples for that mode, and the corresponding inner products scaled by
 | 32³, 100000 | 3.12e-7 | 1.21e-6 | 1.82e-7 | 4005328 | 17205328 |
 | 64³, 1000000 | 1.88e-7 | 1.27e-6 | 3.16e-7 | 40042596 | 172042596 |
 
-The 32³ medians were 18.82 and 2.54 ms for Type-1 and Type-2. The 64³
-medians were 206.10 and 20.72 ms. Ordering the tables by bin reduced
+The 32³ medians were 18.98 and 2.55 ms for Type-1 and Type-2. The 64³
+medians were 206.65 and 20.95 ms. Ordering the tables by bin reduced
 these from 725.26 and 57.13 ms in the intermediate local implementation.
-The macOS time utility reported 168607744 bytes maximum RSS and 534381336
+The macOS time utility reported 170786816 bytes maximum RSS and 536576864
 bytes peak process footprint for the complete scale run. Neither is a
 measurement of dedicated GPU memory. No hardware occupancy counters were
 sampled. Timings qualify this host only.

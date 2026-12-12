@@ -2,9 +2,9 @@
 
 ## Local WGPU NUFFT gridding
 
-[Issue #783](https://github.com/ryancinsight/apollo/issues/783) [patch] affects both directions in 1D and 3D at `0aeb9fcf`. The independent endpoint test and nonfinite-input test fail there. The revised public paths pass both tests and the 96-test all-feature NUFFT suite with Metal required. For 1024 modes and 10000 dispersed samples, warm Type-1 falls from 2.769 to 0.363 ms and Type-2 from 0.895 to 0.259 ms. The coordinate plan costs 601372 device bytes. One-shot execution can remain slower than direct. [Design, reproduction, errors, memory and timing limits](crates/apollo-nufft/src/infrastructure/transport/gpu/infrastructure/kernel/gridding/design.md)
+[Issue #783](https://github.com/ryancinsight/apollo/issues/783) [patch] affects both directions in 1D and 3D at `0aeb9fcf`. The independent endpoint test and nonfinite-input test fail there. The revised public paths pass both tests and the 97-test all-feature NUFFT suite with Metal required. For 1024 modes and 10000 dispersed samples, warm Type-1 falls from 1.982 to 0.370 ms and Type-2 from 0.771 to 0.261 ms. The coordinate plan costs 601372 device bytes. One-shot execution can remain slower than direct. [Design, reproduction, errors, memory and timing limits](crates/apollo-nufft/src/infrastructure/transport/gpu/infrastructure/kernel/gridding/design.md)
 
-Verify the exact integrated head and `apollo-nufft 0.13.1` through the automated release and a fresh consumer. No Hephaestus change is required.
+The exact-integer regression also fails on `45f20d4c` when a rounded grid product shifts the stencil by one. The corrected plan uses fused residuals. Track the integrated revision, automatic publication and fresh consumer on [#783](https://github.com/ryancinsight/apollo/issues/783). No Hephaestus change is required.
 
 ## Verified downstream provider migration
 

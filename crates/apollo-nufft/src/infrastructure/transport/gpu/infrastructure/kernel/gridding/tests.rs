@@ -203,3 +203,24 @@ fn binding_limit_includes_coordinates_and_separate_axis_tables() {
         ));
     }
 }
+
+#[test]
+fn exact_integer_survives_rounded_grid_product() {
+    let _trace = trace();
+    let arrange = info_span!("arrange").entered();
+    // With dx=x/65536 and n=49153 the physical period is exactly
+    // representable. x is 131072 grid cells, or cell 32766 modulo 98306.
+    // The rounded product (x%period)*98306 loses one bit before division.
+    let x = 1.0_f32.next_down();
+    let period = f64::from(x) * 49153.0 / 65536.0;
+    drop(arrange);
+    let [below, hit, above] = info_span!("act").in_scope(|| {
+        [x.next_down(), x, x.next_up()].map(|point| super::plan::stencil(point, period, 98306, 2))
+    });
+    let _assert = info_span!("assert").entered();
+    assert_eq!(hit, (32765, 0.0));
+    assert_eq!(below.0, 32764);
+    assert!(below.1 > 0.5 && below.1 < 1.0);
+    assert_eq!(above.0, 32765);
+    assert!(above.1 > 0.0 && above.1 < 0.5);
+}

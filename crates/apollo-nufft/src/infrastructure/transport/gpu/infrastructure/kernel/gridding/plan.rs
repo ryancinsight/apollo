@@ -181,32 +181,24 @@ impl<P: Copy + PartialEq, const R: usize> Plan<P, R> {
 /// The signed remainder preserves a negative displacement close to the seam.
 /// Multiply before dividing: |remainder| <= f32::MAX and m fits in u32, so
 /// the product fits in the domain precision and 15 * 22 / 22 stays integral.
-fn stencil(x: f32, period: f64, m: u32, width: u32) -> (u32, f32) {
+pub(super) fn stencil(x: f32, period: f64, m: u32, width: u32) -> (u32, f32) {
     let rem = f64::from(x) % period;
     let size = f64::from(m);
     let numerator = rem * size;
-    let t = numerator / period;
-    let mut floor = t.floor();
-    let mut fraction = t - floor;
-    if fraction == 0.0 {
-        // A quotient just inside the open support may round to an integer.
-        // Recover which side via the two product residuals. Subnormal f32
-        // fractions can flush on the device, so preserve membership explicitly.
-        let residual = (-t).mul_add(period, numerator) + rem.mul_add(size, -numerator);
-        if residual < 0.0 {
-            floor -= 1.0;
-            fraction = 1.0;
-        } else if residual > 0.0 {
-            fraction = residual / period;
-            if fraction == 0.0 {
-                fraction = f64::from(f32::MIN_POSITIVE);
-            }
-        }
-    }
-    let part = if fraction > 0.0 {
-        (fraction as f32).max(f32::MIN_POSITIVE)
+    // Rounding the product before division can move even an exact cell
+    // hit to the adjacent interval. Evaluate the signed distance to the
+    // nearest integer with two fused product residuals. At an exact hit
+    // they cancel, even when the common product itself is inexact.
+    let nearest = (numerator / period).round();
+    let residual = (-nearest).mul_add(period, numerator) + rem.mul_add(size, -numerator);
+    let (floor, part) = if residual < 0.0 {
+        (nearest - 1.0, (1.0 + residual / period) as f32)
+    } else if residual > 0.0 {
+        // A device may flush subnormals. Keep the endpoint strictly inside
+        // even if the positive fraction rounds to zero in device precision.
+        (nearest, ((residual / period) as f32).max(f32::MIN_POSITIVE))
     } else {
-        0.0
+        (nearest, 0.0)
     };
     let cell = floor.rem_euclid(size) as u32;
     ((cell + m - (width - 1) % m) % m, part)
