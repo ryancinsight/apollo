@@ -1,9 +1,9 @@
 # Apollo Checklist
 
-Active sprint target `apollo-nufft 0.13.1` [patch]
+Completed sprint target [`apollo-nufft 0.13.1`](https://github.com/ryancinsight/apollo/releases/tag/apollo-nufft-v0.13.1) [patch]
 
 - [x] [patch] [#783](https://github.com/ryancinsight/apollo/issues/783) Check local work, memory, reuse, adjoint consistency and public Fourier outputs on Metal. [Evidence](gap_audit.md#local-wgpu-nufft-gridding)
-- [ ] [patch] Verify the integrated revision, publication receipt and fresh registry consumer for 0.13.1.
+- [x] [patch] Verify the integrated revision, [publication receipt](https://github.com/ryancinsight/apollo/actions/runs/48935841639) and fresh registry consumer for 0.13.1.
 
 [Atlas v1 dependency backlog and release checklist](docs/atlas-v1-handoffs.md)
 
