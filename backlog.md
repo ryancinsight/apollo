@@ -1,5 +1,10 @@
 # Apollo Backlog
 
+## Local WGPU NUFFT gridding
+
+- [x] [patch] [#783](https://github.com/ryancinsight/apollo/issues/783) Replace exhaustive gathers in both ranks and directions. Reuse the coordinate plan through the current buffers. [Qualification](gap_audit.md#local-wgpu-nufft-gridding)
+- [ ] [patch] Verify the issued 0.13.1 archive and repeat the native example from a registry-only consumer.
+
 [Atlas v1 dependency backlog and release checklist](docs/atlas-v1-handoffs.md)
 
 

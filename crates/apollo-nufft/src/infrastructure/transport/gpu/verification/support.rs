@@ -8,7 +8,7 @@ use crate::{
     UniformGrid3D,
 };
 
-pub(super) fn backend() -> Option<NufftWgpuBackend> {
+pub(crate) fn backend() -> Option<NufftWgpuBackend> {
     match hephaestus_wgpu::WgpuDevice::try_with_device_preference_and_optional_device_features_and_limits(
         "apollo-nufft-wgpu",
         hephaestus_core::DevicePreference::HighPerformance,
@@ -16,7 +16,7 @@ pub(super) fn backend() -> Option<NufftWgpuBackend> {
         NufftWgpuBackend::required_device_limits(),
     ) {
         Ok(device) => Some(NufftWgpuBackend::new(device)),
-        Err(hephaestus_core::HephaestusError::AdapterUnavailable { .. }) => None,
+        Err(hephaestus_core::HephaestusError::AdapterUnavailable { .. }) if std::env::var_os("HEPHAESTUS_WGPU_REQUIRE_DEVICE").is_none() => None,
         Err(error) => panic!("NUFFT GPU verification requires a working provider: {error}"),
     }
 }

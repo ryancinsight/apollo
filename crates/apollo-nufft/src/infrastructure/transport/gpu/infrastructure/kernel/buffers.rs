@@ -7,14 +7,13 @@ use hephaestus_core::ComputeDevice;
 use hephaestus_wgpu::{WgpuBuffer, WgpuDevice, WgpuGroupedSequence};
 
 use super::configuration::{FastConfiguration1D, FastConfiguration3D};
-use super::descriptors::{FastNufftParams, FastNufftParams3D, Position3Pod};
-use super::fast_support::grid;
+use super::{
+    descriptors::ModeParams,
+    gridding::{Geometry, LocalGrid},
+};
 use crate::infrastructure::transport::gpu::domain::error::{NufftWgpuError, NufftWgpuResult};
 use crate::infrastructure::transport::gpu::{NufftWgpuPlan1D, NufftWgpuPlan3D};
-use prepared::{
-    NufftKernelGrids, NufftKernelOperands, PreparedFftPair, PreparedNufftKernels1D,
-    PreparedNufftKernels3D,
-};
+use prepared::{PreparedFftPair, PreparedModes};
 
 /// Snapshot of a complex grid for diagnostics and value-semantic tests.
 #[cfg(any(test, feature = "diagnostics"))]
@@ -39,23 +38,20 @@ pub struct NufftType2GridDiagnostics {
 /// Pre-allocated provider buffers for repeated one-dimensional fast NUFFT execution.
 #[derive(Debug)]
 pub struct NufftGpuBuffers1D {
-    pub(crate) position_buffer: WgpuBuffer<Complex32>,
     pub(crate) value_buffer: WgpuBuffer<Complex32>,
-    pub(crate) deconv_buffer: WgpuBuffer<Complex32>,
     #[cfg(any(test, feature = "diagnostics"))]
     pub(crate) real_grid: WgpuBuffer<f32>,
     #[cfg(any(test, feature = "diagnostics"))]
     pub(crate) imaginary_grid: WgpuBuffer<f32>,
     pub(crate) output_buffer: WgpuBuffer<Complex32>,
     pub(crate) coefficient_buffer: WgpuBuffer<Complex32>,
-    pub(super) host_positions: Vec<Complex32>,
-    pub(super) host_deconvolution: Vec<Complex32>,
     pub(super) host_readback: Vec<Complex32>,
-    pub(super) configuration: FastConfiguration1D,
-    kernels: PreparedNufftKernels1D,
+    kernels: PreparedModes<1>,
+    pub(super) local: LocalGrid<f32, 1>,
     fft: PreparedFftPair<1>,
     /// Output Fourier-mode count.
     pub(crate) n: usize,
+    #[cfg(any(test, feature = "diagnostics"))]
     /// Oversampled grid length.
     pub(crate) m: usize,
     /// Maximum non-uniform sample count per dispatch.
@@ -80,55 +76,52 @@ impl NufftGpuBuffers1D {
         let configuration = FastConfiguration1D::new(plan)?;
         let n = configuration.n;
         let m = configuration.oversampled_len;
-        let sample_capacity = max_samples.max(1);
+        let sample_capacity = super::gridding::sample_capacity(device, max_samples)?;
         let output_capacity = n.max(max_samples).max(1);
-        let position_buffer = device.alloc_zeroed(sample_capacity)?;
         let value_buffer = device.alloc_zeroed(sample_capacity)?;
-        let deconv_buffer = device.alloc_zeroed(n.max(1))?;
         let real_grid = device.alloc_zeroed(m.max(1))?;
         let imaginary_grid = device.alloc_zeroed(m.max(1))?;
         let output_buffer = device.alloc_zeroed(output_capacity)?;
         let coefficient_buffer = device.alloc_zeroed(n.max(1))?;
-        let padding_buffer = device.upload(&[Complex32::new(0.0, 0.0)])?;
         let fft = PreparedFftPair::new(device, &real_grid, &imaginary_grid, [m])?;
-        let params = FastNufftParams::for_grid(n, m, 0, &configuration)?;
-        let operands = NufftKernelOperands {
-            positions: &position_buffer,
-            values: &value_buffer,
-            real: &real_grid,
-            imaginary: &imaginary_grid,
-            deconvolution: &deconv_buffer,
-            output: &output_buffer,
-        };
-        let kernels = PreparedNufftKernels1D::new(
+        let kernels = PreparedModes::new(
             device,
-            &operands,
-            &padding_buffer,
+            &real_grid,
+            &imaginary_grid,
+            &configuration.deconvolution,
             &coefficient_buffer,
-            &params,
-            NufftKernelGrids {
-                oversampled: grid(m)?,
-                modes: grid(n)?,
-                samples: grid(sample_capacity)?,
+            &output_buffer,
+            ModeParams::new([n, 1, 1], [m, 1, 1]),
+        )?;
+        let local = LocalGrid::new(
+            device,
+            Geometry {
+                shape: [m],
+                periods: [configuration.length],
+                width: configuration.kernel_width,
+                beta: configuration.beta,
+                normalizer: configuration.i0_beta,
             },
+            sample_capacity,
+            &value_buffer,
+            &output_buffer,
+            &real_grid,
+            &imaginary_grid,
         )?;
         Ok(Self {
-            position_buffer,
             value_buffer,
-            deconv_buffer,
             #[cfg(any(test, feature = "diagnostics"))]
             real_grid,
             #[cfg(any(test, feature = "diagnostics"))]
             imaginary_grid,
             output_buffer,
             coefficient_buffer,
-            host_positions: Vec::with_capacity(sample_capacity),
-            host_deconvolution: Vec::with_capacity(n.max(1)),
             host_readback: vec![Complex32::new(0.0, 0.0); output_capacity],
-            configuration,
+            local,
             kernels,
             fft,
             n,
+            #[cfg(any(test, feature = "diagnostics"))]
             m,
             max_samples,
         })
@@ -152,29 +145,6 @@ impl NufftGpuBuffers1D {
         self.fft.encode_inverse(sequence)
     }
 
-    pub(crate) fn update_type_one(
-        &mut self,
-        device: &WgpuDevice,
-        params: &FastNufftParams,
-    ) -> NufftWgpuResult<()> {
-        self.kernels.update_type_one(device, params)
-    }
-
-    pub(crate) fn update_type_two(
-        &mut self,
-        device: &WgpuDevice,
-        params: &FastNufftParams,
-    ) -> NufftWgpuResult<()> {
-        self.kernels.update_type_two(device, params)
-    }
-
-    pub(crate) fn encode_spread(
-        &self,
-        sequence: &mut WgpuGroupedSequence<'_>,
-    ) -> hephaestus_core::Result<()> {
-        self.kernels.spread.encode_in_sequence(sequence)
-    }
-
     pub(crate) fn encode_extract(
         &self,
         sequence: &mut WgpuGroupedSequence<'_>,
@@ -187,13 +157,6 @@ impl NufftGpuBuffers1D {
         sequence: &mut WgpuGroupedSequence<'_>,
     ) -> hephaestus_core::Result<()> {
         self.kernels.load.encode_in_sequence(sequence)
-    }
-
-    pub(crate) fn encode_interpolate(
-        &self,
-        sequence: &mut WgpuGroupedSequence<'_>,
-    ) -> hephaestus_core::Result<()> {
-        self.kernels.interpolate.encode_in_sequence(sequence)
     }
 
     pub(crate) fn write_coefficients(
@@ -213,23 +176,21 @@ impl NufftGpuBuffers1D {
 /// Pre-allocated provider buffers for repeated three-dimensional fast NUFFT execution.
 #[derive(Debug)]
 pub struct NufftGpuBuffers3D {
-    pub(crate) position_buffer: WgpuBuffer<Position3Pod>,
     pub(crate) value_buffer: WgpuBuffer<Complex32>,
-    pub(crate) deconv_buffer: WgpuBuffer<f32>,
     #[cfg(any(test, feature = "diagnostics"))]
     pub(crate) real_grid: WgpuBuffer<f32>,
     #[cfg(any(test, feature = "diagnostics"))]
     pub(crate) imaginary_grid: WgpuBuffer<f32>,
     pub(crate) output_buffer: WgpuBuffer<Complex32>,
     pub(crate) coefficient_buffer: WgpuBuffer<Complex32>,
-    pub(super) host_positions: Vec<Position3Pod>,
     pub(super) host_coefficients: Vec<Complex32>,
     pub(super) host_readback: Vec<Complex32>,
-    pub(super) configuration: FastConfiguration3D,
-    kernels: PreparedNufftKernels3D,
+    kernels: PreparedModes<3>,
+    pub(super) local: LocalGrid<(f32, f32, f32), 3>,
     fft: PreparedFftPair<3>,
     /// Output shape `(nx, ny, nz)`.
     pub(crate) shape: (usize, usize, usize),
+    #[cfg(any(test, feature = "diagnostics"))]
     /// Oversampled grid dimensions `(mx, my, mz)`.
     pub(crate) oversampled: (usize, usize, usize),
     /// Maximum non-uniform sample count per dispatch.
@@ -268,67 +229,58 @@ impl NufftGpuBuffers3D {
             .ok_or(NufftWgpuError::InvalidPlan {
                 message: "3D mode-grid length overflows usize",
             })?;
-        let deconv_len = shape
-            .0
-            .checked_add(shape.1)
-            .and_then(|value| value.checked_add(shape.2))
-            .ok_or(NufftWgpuError::InvalidPlan {
-                message: "3D deconvolution length overflows usize",
-            })?;
-        let sample_capacity = max_samples.max(1);
+        let sample_capacity = super::gridding::sample_capacity(device, max_samples)?;
         let output_capacity = mode_len.max(max_samples).max(1);
-        let position_buffer = device.alloc_zeroed(sample_capacity)?;
         let value_buffer = device.alloc_zeroed(sample_capacity)?;
-        let deconv_buffer = device.alloc_zeroed(deconv_len.max(1))?;
         let real_grid = device.alloc_zeroed(grid_len.max(1))?;
         let imaginary_grid = device.alloc_zeroed(grid_len.max(1))?;
         let output_buffer = device.alloc_zeroed(output_capacity)?;
         let coefficient_buffer = device.alloc_zeroed(mode_len.max(1))?;
-        let padding_buffer = device.upload(&[Complex32::new(0.0, 0.0)])?;
         let fft = PreparedFftPair::new(
             device,
             &real_grid,
             &imaginary_grid,
             [oversampled.0, oversampled.1, oversampled.2],
         )?;
-        let params = FastNufftParams3D::for_grid(shape, oversampled, 0, &configuration)?;
-        let operands = NufftKernelOperands {
-            positions: &position_buffer,
-            values: &value_buffer,
-            real: &real_grid,
-            imaginary: &imaginary_grid,
-            deconvolution: &deconv_buffer,
-            output: &output_buffer,
-        };
-        let kernels = PreparedNufftKernels3D::new(
+        let kernels = PreparedModes::new(
             device,
-            &operands,
-            &padding_buffer,
+            &real_grid,
+            &imaginary_grid,
+            &configuration.deconvolution,
             &coefficient_buffer,
-            &params,
-            NufftKernelGrids {
-                oversampled: grid(grid_len)?,
-                modes: grid(mode_len)?,
-                samples: grid(sample_capacity)?,
+            &output_buffer,
+            ModeParams::new(shape.into(), oversampled.into()),
+        )?;
+        let local = LocalGrid::new(
+            device,
+            Geometry {
+                shape: oversampled.into(),
+                periods: configuration.lengths.into(),
+                width: configuration.kernel_width,
+                beta: configuration.beta,
+                normalizer: configuration.i0_beta,
             },
+            sample_capacity,
+            &value_buffer,
+            &output_buffer,
+            &real_grid,
+            &imaginary_grid,
         )?;
         Ok(Self {
-            position_buffer,
             value_buffer,
-            deconv_buffer,
             #[cfg(any(test, feature = "diagnostics"))]
             real_grid,
             #[cfg(any(test, feature = "diagnostics"))]
             imaginary_grid,
             output_buffer,
             coefficient_buffer,
-            host_positions: Vec::with_capacity(sample_capacity),
             host_coefficients: vec![Complex32::new(0.0, 0.0); mode_len],
             host_readback: vec![Complex32::new(0.0, 0.0); output_capacity],
-            configuration,
+            local,
             kernels,
             fft,
             shape,
+            #[cfg(any(test, feature = "diagnostics"))]
             oversampled,
             max_samples,
         })
@@ -352,29 +304,6 @@ impl NufftGpuBuffers3D {
         self.fft.encode_inverse(sequence)
     }
 
-    pub(crate) fn update_type_one(
-        &mut self,
-        device: &WgpuDevice,
-        params: &FastNufftParams3D,
-    ) -> NufftWgpuResult<()> {
-        self.kernels.update_type_one(device, params)
-    }
-
-    pub(crate) fn update_type_two(
-        &mut self,
-        device: &WgpuDevice,
-        params: &FastNufftParams3D,
-    ) -> NufftWgpuResult<()> {
-        self.kernels.update_type_two(device, params)
-    }
-
-    pub(crate) fn encode_spread(
-        &self,
-        sequence: &mut WgpuGroupedSequence<'_>,
-    ) -> hephaestus_core::Result<()> {
-        self.kernels.spread.encode_in_sequence(sequence)
-    }
-
     pub(crate) fn encode_extract(
         &self,
         sequence: &mut WgpuGroupedSequence<'_>,
@@ -387,13 +316,6 @@ impl NufftGpuBuffers3D {
         sequence: &mut WgpuGroupedSequence<'_>,
     ) -> hephaestus_core::Result<()> {
         self.kernels.load.encode_in_sequence(sequence)
-    }
-
-    pub(crate) fn encode_interpolate(
-        &self,
-        sequence: &mut WgpuGroupedSequence<'_>,
-    ) -> hephaestus_core::Result<()> {
-        self.kernels.interpolate.encode_in_sequence(sequence)
     }
 
     pub(crate) fn write_coefficients(

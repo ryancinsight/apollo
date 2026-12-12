@@ -6,11 +6,7 @@ use hephaestus_wgpu::WgpuDevice;
 
 use super::{
     buffers::{ensure_sample_capacity, NufftGpuBuffers1D, NufftGpuBuffers3D},
-    descriptors::{FastNufftParams, FastNufftParams3D},
-    fast_support::{
-        copy_positions_as_complex, copy_positions_as_pod, copy_real_as_complex, download,
-        write_one_type1_buffers, write_three_type1_buffers,
-    },
+    fast_support::download,
     NufftGpuKernel,
 };
 use crate::infrastructure::transport::gpu::domain::error::NufftWgpuResult;
@@ -30,34 +26,21 @@ impl NufftGpuKernel {
     ) -> NufftWgpuResult<()> {
         buffers.validate_device(device)?;
         ensure_sample_capacity(buffers.max_samples, positions.len())?;
-        copy_positions_as_complex(&mut buffers.host_positions, positions);
-        copy_real_as_complex(
-            &mut buffers.host_deconvolution,
-            &buffers.configuration.deconvolution,
-            1.0,
-        );
-        write_one_type1_buffers(
-            device,
-            buffers,
-            &buffers.host_positions,
-            values,
-            &buffers.host_deconvolution,
-        )?;
-        let params = FastNufftParams::for_grid(
-            buffers.n,
-            buffers.m,
-            positions.len(),
-            &buffers.configuration,
-        )?;
-        buffers.update_type_one(device, &params)?;
+        buffers.local.update(device, positions, |x| [x])?;
+        device.write_sub_buffer(&buffers.value_buffer, 0, values)?;
         let mut stream = device.grouped_stream()?;
         stream.encode_grouped_sequence("apollo-nufft-fast-type1-1d", |sequence| {
-            buffers.encode_spread(sequence)?;
+            buffers.local.spread(sequence)?;
             buffers.encode_forward(sequence)?;
             buffers.encode_extract(sequence)
         })?;
         stream.submit_grouped()?;
-        download(device, &buffers.output_buffer, &mut buffers.host_readback)
+        buffers.local.submitted();
+        download(
+            device,
+            &buffers.output_buffer,
+            &mut buffers.host_readback[..buffers.n],
+        )
     }
 
     pub(crate) fn execute_fast_type2_1d_with_buffers(
@@ -67,29 +50,20 @@ impl NufftGpuKernel {
     ) -> NufftWgpuResult<()> {
         buffers.validate_device(device)?;
         ensure_sample_capacity(buffers.max_samples, positions.len())?;
-        copy_positions_as_complex(&mut buffers.host_positions, positions);
-        copy_real_as_complex(
-            &mut buffers.host_deconvolution,
-            &buffers.configuration.deconvolution,
-            buffers.m as f32,
-        );
-        device.write_sub_buffer(&buffers.position_buffer, 0, &buffers.host_positions)?;
-        device.write_sub_buffer(&buffers.deconv_buffer, 0, &buffers.host_deconvolution)?;
-        let params = FastNufftParams::for_grid(
-            buffers.n,
-            buffers.m,
-            positions.len(),
-            &buffers.configuration,
-        )?;
-        buffers.update_type_two(device, &params)?;
+        buffers.local.update(device, positions, |x| [x])?;
         let mut stream = device.grouped_stream()?;
         stream.encode_grouped_sequence("apollo-nufft-fast-type2-1d", |sequence| {
             buffers.encode_load(sequence)?;
             buffers.encode_inverse(sequence)?;
-            buffers.encode_interpolate(sequence)
+            buffers.local.interpolate(sequence)
         })?;
         stream.submit_grouped()?;
-        download(device, &buffers.output_buffer, &mut buffers.host_readback)
+        buffers.local.submitted();
+        download(
+            device,
+            &buffers.output_buffer,
+            &mut buffers.host_readback[..positions.len()],
+        )
     }
 
     pub(crate) fn execute_fast_type1_3d_with_buffers(
@@ -100,29 +74,23 @@ impl NufftGpuKernel {
     ) -> NufftWgpuResult<()> {
         buffers.validate_device(device)?;
         ensure_sample_capacity(buffers.max_samples, positions.len())?;
-        copy_positions_as_pod(&mut buffers.host_positions, positions);
-        write_three_type1_buffers(
-            device,
-            buffers,
-            &buffers.host_positions,
-            values,
-            &buffers.configuration.deconvolution,
-        )?;
-        let params = FastNufftParams3D::for_grid(
-            buffers.shape,
-            buffers.oversampled,
-            positions.len(),
-            &buffers.configuration,
-        )?;
-        buffers.update_type_one(device, &params)?;
+        buffers
+            .local
+            .update(device, positions, |(x, y, z)| [x, y, z])?;
+        device.write_sub_buffer(&buffers.value_buffer, 0, values)?;
         let mut stream = device.grouped_stream()?;
         stream.encode_grouped_sequence("apollo-nufft-fast-type1-3d", |sequence| {
-            buffers.encode_spread(sequence)?;
+            buffers.local.spread(sequence)?;
             buffers.encode_forward(sequence)?;
             buffers.encode_extract(sequence)
         })?;
         stream.submit_grouped()?;
-        download(device, &buffers.output_buffer, &mut buffers.host_readback)
+        buffers.local.submitted();
+        download(
+            device,
+            &buffers.output_buffer,
+            &mut buffers.host_readback[..buffers.shape.0 * buffers.shape.1 * buffers.shape.2],
+        )
     }
 
     pub(crate) fn execute_fast_type2_3d_with_buffers(
@@ -132,28 +100,22 @@ impl NufftGpuKernel {
     ) -> NufftWgpuResult<()> {
         buffers.validate_device(device)?;
         ensure_sample_capacity(buffers.max_samples, positions.len())?;
-        copy_positions_as_pod(&mut buffers.host_positions, positions);
-        device.write_sub_buffer(&buffers.position_buffer, 0, &buffers.host_positions)?;
-        device.write_sub_buffer(
-            &buffers.deconv_buffer,
-            0,
-            &buffers.configuration.deconvolution,
-        )?;
-        let params = FastNufftParams3D::for_grid(
-            buffers.shape,
-            buffers.oversampled,
-            positions.len(),
-            &buffers.configuration,
-        )?;
-        buffers.update_type_two(device, &params)?;
+        buffers
+            .local
+            .update(device, positions, |(x, y, z)| [x, y, z])?;
         let mut stream = device.grouped_stream()?;
         stream.encode_grouped_sequence("apollo-nufft-fast-type2-3d", |sequence| {
             buffers.encode_load(sequence)?;
             buffers.encode_inverse(sequence)?;
-            buffers.encode_interpolate(sequence)
+            buffers.local.interpolate(sequence)
         })?;
         stream.submit_grouped()?;
-        download(device, &buffers.output_buffer, &mut buffers.host_readback)
+        buffers.local.submitted();
+        download(
+            device,
+            &buffers.output_buffer,
+            &mut buffers.host_readback[..positions.len()],
+        )
     }
 
     #[cfg(any(test, feature = "diagnostics"))]
@@ -164,21 +126,7 @@ impl NufftGpuKernel {
     ) -> NufftWgpuResult<NufftType2GridDiagnostics> {
         buffers.validate_device(device)?;
         ensure_sample_capacity(buffers.max_samples, positions.len())?;
-        copy_positions_as_complex(&mut buffers.host_positions, positions);
-        copy_real_as_complex(
-            &mut buffers.host_deconvolution,
-            &buffers.configuration.deconvolution,
-            buffers.m as f32,
-        );
-        device.write_sub_buffer(&buffers.position_buffer, 0, &buffers.host_positions)?;
-        device.write_sub_buffer(&buffers.deconv_buffer, 0, &buffers.host_deconvolution)?;
-        let params = FastNufftParams::for_grid(
-            buffers.n,
-            buffers.m,
-            positions.len(),
-            &buffers.configuration,
-        )?;
-        buffers.update_type_two(device, &params)?;
+        buffers.local.update(device, positions, |x| [x])?;
         let (after_load, after_ifft) = {
             let mut stream = device.grouped_stream()?;
             stream.encode_grouped_sequence("apollo-nufft-diagnostics-load-1d", |sequence| {
@@ -195,12 +143,17 @@ impl NufftGpuKernel {
             let mut stream = device.grouped_stream()?;
             stream
                 .encode_grouped_sequence("apollo-nufft-diagnostics-interpolate-1d", |sequence| {
-                    buffers.encode_interpolate(sequence)
+                    buffers.local.interpolate(sequence)
                 })?;
             stream.submit_grouped()?;
             (after_load, after_ifft)
         };
-        download(device, &buffers.output_buffer, &mut buffers.host_readback)?;
+        buffers.local.submitted();
+        download(
+            device,
+            &buffers.output_buffer,
+            &mut buffers.host_readback[..positions.len()],
+        )?;
         Ok(NufftType2GridDiagnostics {
             after_load,
             after_ifft,
@@ -215,20 +168,9 @@ impl NufftGpuKernel {
     ) -> NufftWgpuResult<NufftType2GridDiagnostics> {
         buffers.validate_device(device)?;
         ensure_sample_capacity(buffers.max_samples, positions.len())?;
-        copy_positions_as_pod(&mut buffers.host_positions, positions);
-        device.write_sub_buffer(&buffers.position_buffer, 0, &buffers.host_positions)?;
-        device.write_sub_buffer(
-            &buffers.deconv_buffer,
-            0,
-            &buffers.configuration.deconvolution,
-        )?;
-        let params = FastNufftParams3D::for_grid(
-            buffers.shape,
-            buffers.oversampled,
-            positions.len(),
-            &buffers.configuration,
-        )?;
-        buffers.update_type_two(device, &params)?;
+        buffers
+            .local
+            .update(device, positions, |(x, y, z)| [x, y, z])?;
         let (after_load, after_ifft) = {
             let mut stream = device.grouped_stream()?;
             stream.encode_grouped_sequence("apollo-nufft-diagnostics-load-3d", |sequence| {
@@ -245,12 +187,17 @@ impl NufftGpuKernel {
             let mut stream = device.grouped_stream()?;
             stream
                 .encode_grouped_sequence("apollo-nufft-diagnostics-interpolate-3d", |sequence| {
-                    buffers.encode_interpolate(sequence)
+                    buffers.local.interpolate(sequence)
                 })?;
             stream.submit_grouped()?;
             (after_load, after_ifft)
         };
-        download(device, &buffers.output_buffer, &mut buffers.host_readback)?;
+        buffers.local.submitted();
+        download(
+            device,
+            &buffers.output_buffer,
+            &mut buffers.host_readback[..positions.len()],
+        )?;
         Ok(NufftType2GridDiagnostics {
             after_load,
             after_ifft,

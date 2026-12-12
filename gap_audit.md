@@ -1,5 +1,11 @@
 # Apollo gap audit
 
+## Local WGPU NUFFT gridding
+
+[Issue #783](https://github.com/ryancinsight/apollo/issues/783) [patch] affects both directions in 1D and 3D at `0aeb9fcf`. The independent endpoint test and nonfinite-input test fail there. The revised public paths pass both tests and the 97-test all-feature NUFFT suite with Metal required. For 1024 modes and 10000 dispersed samples, warm Type-1 falls from 1.982 to 0.370 ms and Type-2 from 0.771 to 0.261 ms. The coordinate plan costs 601372 device bytes. One-shot execution can remain slower than direct. [Design, reproduction, errors, memory and timing limits](crates/apollo-nufft/src/infrastructure/transport/gpu/infrastructure/kernel/gridding/design.md)
+
+The exact-integer regression also fails on `45f20d4c` when a rounded grid product shifts the stencil by one. The corrected plan uses fused residuals. Track the integrated revision, automatic publication and fresh consumer on [#783](https://github.com/ryancinsight/apollo/issues/783). No Hephaestus change is required.
+
 ## Verified downstream provider migration
 
 A new external Cargo project resolved the consuming package without a pre-existing lock or provider overrides. Its registry graph includes `hephaestus-core 0.32.0`, `hephaestus-cuda 0.32.0`, `hephaestus-wgpu 0.32.0`. The committed lock passes 682 executed tests covering FFT plan, transform and device-adapter contracts (15 tests excluded or skipped in that run). The full workspace check includes all targets with the Apollo FFT WGPU and CUDA features. The column-routing regression uses the same Hermes lane-width constant as production.

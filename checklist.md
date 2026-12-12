@@ -1,5 +1,10 @@
 # Apollo Checklist
 
+Active sprint target `apollo-nufft 0.13.1` [patch]
+
+- [x] [patch] [#783](https://github.com/ryancinsight/apollo/issues/783) Check local work, memory, reuse, adjoint consistency and public Fourier outputs on Metal. [Evidence](gap_audit.md#local-wgpu-nufft-gridding)
+- [ ] [patch] Verify the integrated revision, publication receipt and fresh registry consumer for 0.13.1.
+
 [Atlas v1 dependency backlog and release checklist](docs/atlas-v1-handoffs.md)
 
 
@@ -15,7 +20,7 @@ Basis `5226a46d73fd`, representative manifest `apollo-fft 0.31.0`. Target 1.0.0.
 - [x] [patch] Verify Hephaestus Core, WGPU and CUDA 0.32.0 through the real consumer and independent dependency resolution. [Executed coverage](gap_audit.md#verified-downstream-provider-migration).
 - [ ] [major] **1.0.0-beta.1 → 1.0.0-rc.1 → 1.0.0.** Freeze the supported surface at beta. Run the frozen suite from a registry FFT caller with Leto interop and verify sibling versions independently. Repeat the applicable exits on the exact RC before stable promotion. Run the [release scope](docs/adr/0076-release-scope.md) exits and attach reviewed, exact-revision evidence for this member’s [Atlas qualification criteria](https://github.com/ryancinsight/atlas/blob/17b0124a7548ad81e817284afc5cb115c1d1bc78/docs/parity/repositories.json). Require complete implementations and passing product-path acceptance for all critical features.
 
-Active sprint target: `apollo-fft` 0.31.0 and `apollo-leto-interop` 0.22.0 [major].
+Prior provider sprint target: `apollo-fft` 0.31.0 and `apollo-leto-interop` 0.22.0 [major].
 
 ## APOLLO-AEQUITAS-050 [major]
 
