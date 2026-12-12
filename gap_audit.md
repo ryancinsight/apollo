@@ -4,7 +4,11 @@
 
 [Issue #783](https://github.com/ryancinsight/apollo/issues/783) [patch] affects both directions in 1D and 3D at `0aeb9fcf`. The independent endpoint test and nonfinite-input test fail there. The revised public paths pass both tests and the 97-test all-feature NUFFT suite with Metal required. For 1024 modes and 10000 dispersed samples, warm Type-1 falls from 1.982 to 0.370 ms and Type-2 from 0.771 to 0.261 ms. The coordinate plan costs 601372 device bytes. One-shot execution can remain slower than direct. [Design, reproduction, errors, memory and timing limits](crates/apollo-nufft/src/infrastructure/transport/gpu/infrastructure/kernel/gridding/design.md)
 
-The exact-integer regression also fails on `45f20d4c` when a rounded grid product shifts the stencil by one. The corrected plan uses fused residuals. Track the integrated revision, automatic publication and fresh consumer on [#783](https://github.com/ryancinsight/apollo/issues/783). No Hephaestus change is required.
+The exact-integer regression also fails on `45f20d4c` when a rounded grid product shifts the stencil by one. The corrected plan uses fused residuals. No Hephaestus change is required.
+
+[PR #784](https://github.com/ryancinsight/apollo/pull/784) merged at [`54d464bc`](https://github.com/ryancinsight/apollo/commit/54d464bc65f80f186acb7c1d1398ea0608400412). All 97 NUFFT tests passed again on Metal and [Mesa Vulkan](https://github.com/ryancinsight/apollo/actions/runs/48935841397). The [release tag](https://github.com/ryancinsight/apollo/releases/tag/apollo-nufft-v0.13.1) and the [crates.io archive](https://crates.io/crates/apollo-nufft/0.13.1) identify that revision. All 76 tracked crate files match. The archive SHA-256 matches the index and fresh lockfile (`ce6c11d769620f29e82d5933d6fa36771ca69a674520bd6fc31a57be662c5756`).
+
+A clean project resolved 240 registry dependencies, including Apollo FFT 0.32.0 and Hephaestus core and WGPU 0.33.0. The published example reproduced all reported error and adjoint values on M4 Max Metal. For 64³ and one million samples the first consumer run measured 246.70 and 52.44 ms. Six more runs per binary in ABBA, BAAB, ABBA order gave Type-1 and Type-2 medians of 211.46 and 29.65 ms for the consumer (ranges 206.42–218.57 and 20.96–35.95 ms) and 211.93 and 32.90 ms for the checkout. Each run times 11 warm calls per direction. The scale check covers one Fourier mode. Measure on the target device before choosing a one-shot path.
 
 ## Verified downstream provider migration
 
