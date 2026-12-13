@@ -101,7 +101,7 @@ mnemosyne = { package = "mnemosyne-memory", version = "0.10.2", git = "https://g
 melinoe = { version = "0.10.0", git = "https://github.com/ryancinsight/melinoe.git", default-features = false, features = ["alloc"] }
 # Hermes PR #156 and Leto PR #168 are merged; Cargo.lock records their reviewed
 # default sources. origin/main
-hermes-simd = { version = "0.10.0", git = "https://github.com/ryancinsight/hermes.git" }
+hermes-simd = { version = "0.11.0", git = "https://github.com/ryancinsight/hermes.git" }
 leto = { version = "0.52.0" }
 leto-ops = { version = "0.52.0" }
 hephaestus-wgpu = { version = "0.33.0" }
