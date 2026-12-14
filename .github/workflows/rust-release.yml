@@ -75,7 +75,9 @@ jobs:
     with:
       rust-toolchain: "1.97.0"
       semver-baseline-source: locked-registry
-      cohort-json: '{"apollo-fft":"0.33.0"}'
+      # Apollo FFT requires Leto interop, so that provider publishes in this
+      # stage too; a later stage would hold FFT until the next run.
+      cohort-json: '{"apollo-leto-interop":"0.23.0","apollo-fft":"0.33.0"}'
 
   publish-pending:
     name: Publish pending versions
@@ -98,7 +100,6 @@ jobs:
           "apollo-fwht":"0.14.0",
           "apollo-gft":"0.15.0",
           "apollo-hilbert":"0.17.0",
-          "apollo-leto-interop":"0.23.0",
           "apollo-mellin":"0.16.0",
           "apollo-ntt":"0.14.0",
           "apollo-nufft":"0.14.0",
