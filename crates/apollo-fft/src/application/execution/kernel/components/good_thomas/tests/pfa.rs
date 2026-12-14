@@ -5,6 +5,7 @@ use crate::application::execution::kernel::test_utils::max_abs_err_64;
 use eunomia::Complex64;
 use proptest::prelude::*;
 use proptest::proptest;
+use std::collections::BTreeMap;
 
 #[test]
 fn ordered_rader_pfa_config_selects_rader_primes_only() {
@@ -153,25 +154,33 @@ proptest! {
         raw_re in prop::collection::vec(-10.0f64..10.0f64, 150),
         raw_im in prop::collection::vec(-10.0f64..10.0f64, 150),
     ) {
-        let check_pfa = |n1: usize, n2: usize| {
+        // Every length is checked in both factor orders (`n1 x n2` and
+        // `n2 x n1`) on the same input prefix, so the O(n^2) direct DFT
+        // oracle is computed once per length and shared by both orders. It
+        // was most of this test's time, and twice what the checks need.
+        let mut oracles: BTreeMap<usize, (Vec<Complex64>, Vec<Complex64>)> = BTreeMap::new();
+        let mut check_pfa = |n1: usize, n2: usize| {
             let n = n1 * n2;
             let mut input = Vec::with_capacity(n);
             for i in 0..n {
                 input.push(Complex64::new(raw_re[i], raw_im[i]));
             }
+            let (expected_fwd, expected_inv) = oracles.entry(n).or_insert_with(|| {
+                let forward = dft_forward(&input);
+                let inverse = dft_inverse(&input).into_iter().map(|x| x * n as f64).collect();
+                (forward, inverse)
+            });
 
             // 1. Forward test
-            let expected_fwd = dft_forward(&input);
             let mut got_fwd = input.clone();
             super::super::pfa_fft::<f64, false>(&mut got_fwd, n1, n2);
-            let err_fwd = max_abs_err_64(&got_fwd, &expected_fwd);
+            let err_fwd = max_abs_err_64(&got_fwd, expected_fwd);
             prop_assert!(err_fwd < 1.0e-9, "Forward mismatch at n1={}, n2={}, err={:.2e}", n1, n2, err_fwd);
 
             // 2. Inverse test
-            let expected_inv: Vec<_> = dft_inverse(&input).into_iter().map(|x| x * n as f64).collect();
             let mut got_inv = input.clone();
             super::super::pfa_fft::<f64, true>(&mut got_inv, n1, n2);
-            let err_inv = max_abs_err_64(&got_inv, &expected_inv);
+            let err_inv = max_abs_err_64(&got_inv, expected_inv);
             prop_assert!(err_inv < 1.0e-9, "Inverse mismatch at n1={}, n2={}, err={:.2e}", n1, n2, err_inv);
 
             Ok(())

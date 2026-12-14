@@ -94,10 +94,11 @@ gaia-cartesian = "0.3.0"
 apollo-dctdst-core = { version = "0.18.0", path = "crates/apollo-dctdst-core" }
 anyhow = "1.0.103"
 csv = "1.4.0"
-# The lock selects the published Eunomia scalar provider. 0.13.2 is the floor:
+# The lock selects the published Eunomia scalar provider. 0.13.3 is the floor:
 # 0.13.0 multiplies complex floats about 19 times slower in release builds, and
-# 0.13.1 is about 5 times slower in debug builds, which times out the PFA tests.
-eunomia = { version = "0.13.2", default-features = false, features = ["std"] }
+# 0.13.1 and 0.13.2 make debug-built complex products slow enough to push the
+# PFA correctness test past the CI time limit.
+eunomia = { version = "0.13.3", default-features = false, features = ["std"] }
 # Memory 0.11 admits this workspace's Eunomia 0.13 scalar in its scratch pools.
 # Hermes 0.12 and Memory 0.11 resolve from crates.io, the source Leto 0.53
 # uses, so Apollo and Leto share one Hermes and one Memory type identity.

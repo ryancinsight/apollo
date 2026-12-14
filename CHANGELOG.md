@@ -4,15 +4,15 @@
 
 ### Breaking
 
-- [major] Move the issued transform cohort to Eunomia 0.13.2, Aequitas
+- [major] Move the issued transform cohort to Eunomia 0.13.3, Aequitas
   0.11, Gaia Cartesian 0.3, Mnemosyne Memory 0.11, Hermes 0.12, Leto and
   Leto Ops 0.53 and Hephaestus 0.35. Their scalar, quantity, array and device
   types cross Apollo's public API, so earlier provider versions are distinct
   Rust types. Update FFT 0.33 with Leto interop 0.23, DCT-III core 0.18,
   NUFFT 0.14, validation 0.9 and the sibling transforms together. Eunomia
-  0.13.2 is the floor: 0.13.0 multiplies complex floats about 19 times
-  slower, and 0.13.1 is about 5 times slower in debug builds, which pushed
-  the PFA correctness proptest past the 60 s test timeout. The transform formulas are unchanged and no Apollo source
+  0.13.3 is the floor: 0.13.0 multiplies complex floats about 19 times
+  slower, and 0.13.1 and 0.13.2 make debug-built complex products slow
+  enough to push the PFA correctness proptest past the 60 s test timeout. The transform formulas are unchanged and no Apollo source
   changed: Apollo names no `Complex<T>: NumericElement` bound, no
   `AbsoluteTolerance::ZERO` and no integer element division.
 - [major] Hermes and Mnemosyne Memory resolve from crates.io, the source
@@ -49,6 +49,11 @@
   build the PFA correctness proptest drops from 31.3 s to 21.4 s and the
   radix-composite `forward_n10000` test from 14.9 s to 10.2 s; the rest is
   Eunomia's correctly rounded complex product.
+- [patch] The PFA correctness proptest computes the direct-DFT oracle once
+  per length and shares it between the `n1 x n2` and `n2 x n1` factor
+  orders, which check the same input prefix. Every assertion and case is
+  unchanged; with Eunomia 0.13.3 the debug-build test falls to about 12.7 s
+  (13 s on Eunomia 0.12.1 before the migration).
 
 ## apollo-nufft 0.13.1
 
