@@ -12,9 +12,10 @@
   NUFFT 0.14, validation 0.9 and the sibling transforms together. Eunomia
   0.13.3 is the floor: 0.13.0 multiplies complex floats about 19 times
   slower, and 0.13.1 and 0.13.2 make debug-built complex products slow
-  enough to push the PFA correctness proptest past the 60 s test timeout. The transform formulas are unchanged and no Apollo source
-  changed: Apollo names no `Complex<T>: NumericElement` bound, no
-  `AbsoluteTolerance::ZERO` and no integer element division.
+  enough to push the PFA correctness proptest past the 60 s test timeout.
+  The migration itself needs no Apollo source change: Apollo names no
+  `Complex<T>: NumericElement` bound, no `AbsoluteTolerance::ZERO` and no
+  integer element division. The direct DFT changes below are separate.
 - [major] Hermes and Mnemosyne Memory resolve from crates.io, the source
   Leto 0.53 uses, instead of their Git default branches, so Apollo and Leto
   share one Hermes and one Memory type identity. Moirai stays on its Git tip,
