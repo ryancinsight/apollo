@@ -75,7 +75,7 @@ jobs:
     with:
       rust-toolchain: "1.97.0"
       semver-baseline-source: locked-registry
-      cohort-json: '{"apollo-fft":"0.32.0"}'
+      cohort-json: '{"apollo-fft":"0.33.0"}'
 
   publish-pending:
     name: Publish pending versions
@@ -90,24 +90,25 @@ jobs:
       semver-baseline-source: locked-registry
       cohort-json: >-
         {
-          "apollo-czt":"0.14.0",
-          "apollo-dctdst":"0.14.0",
-          "apollo-dht":"0.14.0",
-          "apollo-frft":"0.13.0",
-          "apollo-fwht":"0.13.0",
-          "apollo-gft":"0.14.0",
-          "apollo-hilbert":"0.16.0",
-          "apollo-leto-interop":"0.22.0",
-          "apollo-mellin":"0.15.0",
-          "apollo-ntt":"0.13.0",
-          "apollo-nufft":"0.13.1",
-          "apollo-qft":"0.13.0",
-          "apollo-radon":"0.14.0",
-          "apollo-sdft":"0.12.0",
-          "apollo-sft":"0.13.0",
-          "apollo-sht":"0.11.0",
-          "apollo-stft":"0.14.0",
-          "apollo-wavelet":"0.14.0"
+          "apollo-czt":"0.15.0",
+          "apollo-dctdst":"0.15.0",
+          "apollo-dctdst-core":"0.18.0",
+          "apollo-dht":"0.15.0",
+          "apollo-frft":"0.14.0",
+          "apollo-fwht":"0.14.0",
+          "apollo-gft":"0.15.0",
+          "apollo-hilbert":"0.17.0",
+          "apollo-leto-interop":"0.23.0",
+          "apollo-mellin":"0.16.0",
+          "apollo-ntt":"0.14.0",
+          "apollo-nufft":"0.14.0",
+          "apollo-qft":"0.14.0",
+          "apollo-radon":"0.15.0",
+          "apollo-sdft":"0.13.0",
+          "apollo-sft":"0.14.0",
+          "apollo-sht":"0.12.0",
+          "apollo-stft":"0.15.0",
+          "apollo-wavelet":"0.15.0"
         }
 
   publish-validation:
@@ -121,4 +122,4 @@ jobs:
     with:
       rust-toolchain: "1.97.0"
       semver-baseline-source: locked-registry
-      cohort-json: '{"apollo-validation":"0.8.0"}'
+      cohort-json: '{"apollo-validation":"0.9.0"}'

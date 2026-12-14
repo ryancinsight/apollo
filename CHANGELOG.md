@@ -1,5 +1,61 @@
 # Changelog
 
+## [0.33.0] - Eunomia 0.13 provider migration
+
+### Breaking
+
+- [major] Move the issued transform cohort to Eunomia 0.13.3, Aequitas
+  0.11, Gaia Cartesian 0.3, Mnemosyne Memory 0.11, Hermes 0.12, Leto and
+  Leto Ops 0.53 and Hephaestus 0.35. Their scalar, quantity, array and device
+  types cross Apollo's public API, so earlier provider versions are distinct
+  Rust types. Update FFT 0.33 with Leto interop 0.23, DCT-III core 0.18,
+  NUFFT 0.14, validation 0.9 and the sibling transforms together. Eunomia
+  0.13.3 is the floor: 0.13.0 multiplies complex floats about 19 times
+  slower, and 0.13.1 and 0.13.2 make debug-built complex products slow
+  enough to push the PFA correctness proptest past the 60 s test timeout.
+  The migration itself needs no Apollo source change: Apollo names no
+  `Complex<T>: NumericElement` bound, no `AbsoluteTolerance::ZERO` and no
+  integer element division. The direct DFT changes below are separate.
+- [major] Hermes and Mnemosyne Memory resolve from crates.io, the source
+  Leto 0.53 uses, instead of their Git default branches, so Apollo and Leto
+  share one Hermes and one Memory type identity. Moirai stays on its Git tip,
+  which requires Memory 0.11 from the Mnemosyne Git source; the published
+  Moirai 0.12.0 under Leto Ops 0.53 and Hephaestus WGPU 0.35 keeps Memory
+  0.10. Apollo passes no Memory type to Moirai, so these copies stay apart.
+
+### Changed
+
+- [patch] The direct DFT reduces each twiddle angle `2π j / N` exactly in
+  integers to a quadrant and an angle `α < π/4` before rounding anything,
+  and takes the correctly rounded `1/√2` at `α = π/4`. Quarter turns are now
+  exactly `±1` and `±i`, `w_{N−j}` is exactly the conjugate of `w_j`, and the
+  per-component twiddle error bound falls from `2π·γ₃(u) + 2u` to
+  `(π/4)·γ₃(u) + 2u`. Against a 200-bit MPFR reference over 167 909
+  twiddles (`N` = 1–200, 256, 360, 1000, 1024, 4096, 10000, 65536, 65537)
+  the largest `f64` error falls from 11.7 to 1.46 units of `2^-53` and the
+  mean from 1.54 to 0.36; the maximum and mean output error of the direct
+  DFT on random input at `N` = 7, 64, 150, 360 and 1000 is equal or lower
+  at every length. Output bits of `dft_forward` and `dft_inverse` change
+  within that bound; the kernel tests' twiddle error bound is tightened to
+  match.
+
+### Performance
+
+- [patch] The direct DFT (`dft_forward`, `dft_inverse`), the reference
+  oracle of the kernel tests, generates its `N` distinct twiddles once per
+  call into a table indexed by the reduced phase `k·n mod N` and widens the
+  input once, instead of evaluating a sine and a cosine and converting the
+  input for each of the `N²` terms. Results are bit-identical; trigonometry
+  falls from `O(N²)` to `O(N)` calls for `O(N)` extra memory. In a debug
+  build the PFA correctness proptest drops from 31.3 s to 21.4 s and the
+  radix-composite `forward_n10000` test from 14.9 s to 10.2 s; the rest is
+  Eunomia's correctly rounded complex product.
+- [patch] The PFA correctness proptest computes the direct-DFT oracle once
+  per length and shares it between the `n1 x n2` and `n2 x n1` factor
+  orders, which check the same input prefix. Every assertion and case is
+  unchanged; with Eunomia 0.13.3 the debug-build test falls to about 12.7 s
+  (13 s on Eunomia 0.12.1 before the migration).
+
 ## apollo-nufft 0.13.1
 
 ### Fixed

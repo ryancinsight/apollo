@@ -245,7 +245,7 @@ impl ProviderAudit {
         }
         output.push_str("\n## Dependency Order\n");
         output.push_str(
-            "- Eunomia, Moirai, Mnemosyne, Melinoe, Hermes, Leto, and Hephaestus are consumed from Git default sources; provider changes must merge before Apollo refreshes Cargo.lock.\n",
+            "- Moirai and Melinoe are consumed from Git default sources and Eunomia, Mnemosyne, Hermes, Leto, and Hephaestus from crates.io releases; provider changes must merge or publish before Apollo refreshes Cargo.lock.\n",
         );
         output.push_str(
             "- Cargo.lock is the sole reproducibility pin; committed manifests must not add provider revisions or local path overrides.\n",
@@ -583,7 +583,7 @@ hephaestus-core = { workspace = true }
             "| apollo-demo | crates/apollo-demo/Cargo.toml | yes | no | yes | yes | yes | yes | no |"
         ));
         assert!(rendered.contains(
-            "Eunomia, Moirai, Mnemosyne, Melinoe, Hermes, Leto, and Hephaestus are consumed from Git default sources"
+            "Moirai and Melinoe are consumed from Git default sources and Eunomia, Mnemosyne, Hermes, Leto, and Hephaestus from crates.io releases"
         ));
 
         fs::remove_dir_all(root)?;

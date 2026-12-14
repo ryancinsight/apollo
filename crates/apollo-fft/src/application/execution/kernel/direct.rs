@@ -28,11 +28,20 @@
 //!
 //! The twiddle `exp(±2π i j / N)` is a function of the two integers `j` and
 //! `N` alone, so it is constant generation rather than computation on `T`
-//! data: the phase index `j = k·n mod N` advances by integer addition, the
-//! angle `2π j / N` (`|angle| < 2π`) and its sine and cosine are evaluated in
-//! `f64` through eunomia's libm-backed [`FloatElement`] surface, and the
-//! result rounds once into the accumulator — the correctly rounded twiddle up
-//! to the `f64` evaluation error.
+//! data. The phase index `j = k·n mod N` advances by integer addition, and
+//! each of the `N` distinct twiddles is generated once per call into a table.
+//! Generation reduces the angle exactly in integers: `4j = q·N + s` with the
+//! quadrant `q ∈ {0, 1, 2, 3}` and `0 ≤ s < N`, and the half-quadrant
+//! symmetry `sin(π/2 − α) = cos α` folds `s` or `N − s` onto an angle
+//! `α < π/4`. Only that `α` is rounded in `f64`, and its sine and cosine are
+//! evaluated through eunomia's libm-backed [`FloatElement`] surface (the
+//! octant point `α = π/4` takes the correctly rounded `1/√2`); the
+//! quadrant rotation and the conjugation are sign changes and swaps, which
+//! are exact. The result rounds once into the accumulator. Quarter turns
+//! (`4j ≡ 0 mod N`) are therefore exactly `±1` and `±i`, `w_{N−j}` is exactly
+//! the conjugate of `w_j`, and each component is within
+//! `(π/4)·γ₃(u₆₄) + 2u₆₄` of the exact value, against `2π·γ₃(u₆₄) + 2u₆₄`
+//! for the unreduced angle `2π j / N`.
 //!
 //! ## Failure modes
 //!
@@ -40,9 +49,12 @@
 //!
 //! ## Complexity
 //!
-//! `O(N²)` time and `O(1)` auxiliary space beyond the output buffer.
+//! `O(N²)` complex products and `O(N)` sine and cosine evaluations; `O(N)`
+//! auxiliary space for the twiddle table and the widened input beyond the
+//! output buffer.
 
-use core::f64::consts::TAU;
+use core::cmp::Ordering;
+use core::f64::consts::{FRAC_1_SQRT_2, FRAC_PI_2};
 use eunomia::{Complex, FloatElement, NumericElement};
 
 /// Forward direct DFT, `X_k = Σ_n x_n · exp(-2π i k n / N)`.
@@ -94,10 +106,23 @@ pub fn dft_inverse<T: FloatElement>(input: &[Complex<T>]) -> Vec<Complex<T>> {
 
 /// The shared direct-summation body; `INVERSE` selects the twiddle sign and
 /// the `1/N` normalization.
+///
+/// The `N` distinct twiddles are generated once into a table indexed by the
+/// phase `j = k·n mod N`, and the input is widened into the accumulator
+/// once, so the `N²` inner terms do no trigonometry and no conversion. Each
+/// table entry is the value `twiddle` returns for its phase, so the table
+/// changes no bit of the result.
 fn direct_dft<T: FloatElement, const INVERSE: bool>(input: &[Complex<T>]) -> Vec<Complex<T>> {
     let n = input.len();
     assert!(n > 0, "DFT length must be non-zero");
     let length = T::Accumulator::from_count(n);
+    let twiddles: Vec<Complex<T::Accumulator>> = (0..n)
+        .map(|phase| twiddle::<T::Accumulator, INVERSE>(phase, n))
+        .collect();
+    let widened: Vec<Complex<T::Accumulator>> = input
+        .iter()
+        .map(|value| Complex::new(value.re.to_accumulator(), value.im.to_accumulator()))
+        .collect();
 
     (0..n)
         .map(|bin| {
@@ -106,9 +131,8 @@ fn direct_dft<T: FloatElement, const INVERSE: bool>(input: &[Complex<T>]) -> Vec
             // `phase = bin·index mod n`; both terms stay below `n`, so the
             // addition cannot overflow for any slice length.
             let mut phase = 0;
-            for &value in input {
-                let term = Complex::new(value.re.to_accumulator(), value.im.to_accumulator());
-                sum += term * twiddle::<T::Accumulator, INVERSE>(phase, n);
+            for &term in &widened {
+                sum += term * twiddles[phase];
                 phase += bin;
                 if phase >= n {
                     phase -= n;
@@ -122,13 +146,54 @@ fn direct_dft<T: FloatElement, const INVERSE: bool>(input: &[Complex<T>]) -> Vec
 
 /// The root of unity `exp(∓2π i · phase / n)`, generated in `f64` from its two
 /// integers and rounded once into `A`.
+///
+/// The angle `θ = 2π · phase / n` is reduced exactly in integers to the
+/// quadrant `q` and the offset `s` of `4 · phase = q·n + s`, then folded onto
+/// `α ≤ π/4` (module-level precision contract), so the only rounded angle is
+/// `α` and the library sine and cosine see no argument above `π/4`.
 fn twiddle<A: FloatElement, const INVERSE: bool>(phase: usize, n: usize) -> Complex<A> {
-    let turn = TAU * f64::from_count(phase) / f64::from_count(n);
-    let angle = if INVERSE { turn } else { -turn };
-    Complex::new(
-        A::from_f64(FloatElement::cos(angle)),
-        A::from_f64(FloatElement::sin(angle)),
-    )
+    let (half_turn, doubled) = double_mod(phase, n);
+    let (quarter_turn, offset) = double_mod(doubled, n);
+    // `(cos, sin)` of the offset angle `(π/2)·s/n ∈ [0, π/2)`. The octant
+    // point `2s = n` is `π/4`, whose sine and cosine are both the correctly
+    // rounded `1/√2`; taking that one constant keeps `w_{n−j}` the exact
+    // conjugate of `w_j` there too.
+    let (cos, sin) = match offset.cmp(&(n - offset)) {
+        Ordering::Less => {
+            let alpha = quarter_angle(offset, n);
+            (FloatElement::cos(alpha), FloatElement::sin(alpha))
+        }
+        Ordering::Equal => (FRAC_1_SQRT_2, FRAC_1_SQRT_2),
+        Ordering::Greater => {
+            let alpha = quarter_angle(n - offset, n);
+            (FloatElement::sin(alpha), FloatElement::cos(alpha))
+        }
+    };
+    // Rotate by `q` quarter turns: `exp(iθ) = i^q · exp(i(π/2)·s/n)`.
+    let (cos, sin) = match (half_turn, quarter_turn) {
+        (false, false) => (cos, sin),
+        (false, true) => (-sin, cos),
+        (true, false) => (-cos, -sin),
+        (true, true) => (sin, -cos),
+    };
+    let sin = if INVERSE { sin } else { -sin };
+    Complex::new(A::from_f64(cos), A::from_f64(sin))
+}
+
+/// `(2·value ≥ n, 2·value mod n)` for `value < n`, without forming `2·value`,
+/// which may exceed `usize::MAX` for lengths above `usize::MAX / 2`.
+fn double_mod(value: usize, n: usize) -> (bool, usize) {
+    let complement = n - value;
+    if value >= complement {
+        (true, value - complement)
+    } else {
+        (false, value + value)
+    }
+}
+
+/// `(π/2) · numerator / n` in `f64`, for `2 · numerator < n`.
+fn quarter_angle(numerator: usize, n: usize) -> f64 {
+    FRAC_PI_2 * f64::from_count(numerator) / f64::from_count(n)
 }
 
 #[cfg(test)]
