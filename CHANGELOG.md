@@ -4,14 +4,15 @@
 
 ### Breaking
 
-- [major] Move the issued transform cohort to Eunomia 0.13.1, Aequitas
+- [major] Move the issued transform cohort to Eunomia 0.13.2, Aequitas
   0.11, Gaia Cartesian 0.3, Mnemosyne Memory 0.11, Hermes 0.12, Leto and
   Leto Ops 0.53 and Hephaestus 0.35. Their scalar, quantity, array and device
   types cross Apollo's public API, so earlier provider versions are distinct
   Rust types. Update FFT 0.33 with Leto interop 0.23, DCT-III core 0.18,
   NUFFT 0.14, validation 0.9 and the sibling transforms together. Eunomia
-  0.13.1 is the floor because 0.13.0 multiplies complex floats about 19
-  times slower. The transform formulas are unchanged and no Apollo source
+  0.13.2 is the floor: 0.13.0 multiplies complex floats about 19 times
+  slower, and 0.13.1 is about 5 times slower in debug builds, which pushed
+  the PFA correctness proptest past the 60 s test timeout. The transform formulas are unchanged and no Apollo source
   changed: Apollo names no `Complex<T>: NumericElement` bound, no
   `AbsoluteTolerance::ZERO` and no integer element division.
 - [major] Hermes and Mnemosyne Memory resolve from crates.io, the source

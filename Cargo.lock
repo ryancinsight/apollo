@@ -820,9 +820,9 @@ dependencies = [
 
 [[package]]
 name = "eunomia"
-version = "0.13.1"
+version = "0.13.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "ea80ef31ebfdb14ffb8b4ef046607f7be96cfa966b88ba301be4d912887e77f8"
+checksum = "894fe6d85758f5dbb15253b8b319e4ae52dfc1ae0c349d09749cbc87f3997f4a"
 dependencies = [
  "bytemuck",
  "eunomia-derive",
