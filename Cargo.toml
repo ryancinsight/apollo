@@ -100,9 +100,11 @@ eunomia = { version = "0.13.1", default-features = false, features = ["std"] }
 # Memory 0.11 admits this workspace's Eunomia 0.13 scalar in its scratch pools.
 # Hermes 0.12 and Memory 0.11 resolve from crates.io, the source Leto 0.53
 # uses, so Apollo and Leto share one Hermes and one Memory type identity.
-# Moirai's Git tip still requires Memory 0.10 from the Mnemosyne Git source;
-# Cargo resolves one Git source to one revision, so a Git Memory 0.11 (or the
-# Git Hermes 0.12 that requires it) cannot share a graph with that Moirai.
+# Moirai's Git tip requires Memory 0.11 from the Mnemosyne Git source, a
+# distinct package from the crates.io release, and the published Moirai 0.12.0
+# that Leto Ops 0.53 and Hephaestus WGPU 0.35 use still requires Memory 0.10.
+# Apollo passes no Memory type to Moirai, so the three coexist until Moirai
+# publishes a release on crates.io Memory 0.11.
 mnemosyne = { package = "mnemosyne-memory", version = "0.11.0", features = ["eunomia"] }
 melinoe = { version = "0.10.0", git = "https://github.com/ryancinsight/melinoe.git", default-features = false, features = ["alloc"] }
 hermes-simd = { version = "0.12.0" }

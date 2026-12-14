@@ -15,11 +15,11 @@
   changed: Apollo names no `Complex<T>: NumericElement` bound, no
   `AbsoluteTolerance::ZERO` and no integer element division.
 - [major] Hermes and Mnemosyne Memory resolve from crates.io, the source
-  Leto 0.53 uses, instead of their Git default branches. Moirai's Git tip
-  still requires Memory 0.10 from the Mnemosyne Git source, and Cargo
-  resolves one Git source to one revision, so neither Git Hermes 0.12 nor
-  Git Memory 0.11 can share a graph with it. Apollo and Leto now share one
-  Hermes type identity; Moirai keeps its own Memory 0.10.
+  Leto 0.53 uses, instead of their Git default branches, so Apollo and Leto
+  share one Hermes and one Memory type identity. Moirai stays on its Git tip,
+  which requires Memory 0.11 from the Mnemosyne Git source; the published
+  Moirai 0.12.0 under Leto Ops 0.53 and Hephaestus WGPU 0.35 keeps Memory
+  0.10. Apollo passes no Memory type to Moirai, so these copies stay apart.
 
 ## apollo-nufft 0.13.1
 
