@@ -81,7 +81,7 @@ inherits = "release"
 
 
 [workspace.package]
-version = "0.17.2"
+version = "0.18.0"
 edition = "2021"
 rust-version = "1.95"
 license = "MIT"
@@ -89,24 +89,28 @@ authors = ["Ryan Clanton PhD <ryanclanton@outlook.com>"]
 repository = "https://github.com/ryancinsight/apollo"
 
 [workspace.dependencies]
-aequitas = { version = "0.5.0", default-features = false }
-gaia-cartesian = "0.1.5"
-apollo-dctdst-core = { version = "0.17.2", path = "crates/apollo-dctdst-core" }
+aequitas = { version = "0.11.0", default-features = false }
+gaia-cartesian = "0.3.0"
+apollo-dctdst-core = { version = "0.18.0", path = "crates/apollo-dctdst-core" }
 anyhow = "1.0.103"
 csv = "1.4.0"
-# The lock selects the published Eunomia scalar provider.
-eunomia = { version = "0.12.1", default-features = false, features = ["std"] }
-# Memory 0.10.2 admits this workspace's Eunomia scalar in its scratch pools.
-mnemosyne = { package = "mnemosyne-memory", version = "0.10.2", git = "https://github.com/ryancinsight/Mnemosyne.git", features = ["eunomia"] }
+# The lock selects the published Eunomia scalar provider. 0.13.1 is the floor:
+# 0.13.0 multiplies complex floats about 19 times slower.
+eunomia = { version = "0.13.1", default-features = false, features = ["std"] }
+# Memory 0.11 admits this workspace's Eunomia 0.13 scalar in its scratch pools.
+# Hermes 0.12 and Memory 0.11 resolve from crates.io, the source Leto 0.53
+# uses, so Apollo and Leto share one Hermes and one Memory type identity.
+# Moirai's Git tip still requires Memory 0.10 from the Mnemosyne Git source;
+# Cargo resolves one Git source to one revision, so a Git Memory 0.11 (or the
+# Git Hermes 0.12 that requires it) cannot share a graph with that Moirai.
+mnemosyne = { package = "mnemosyne-memory", version = "0.11.0", features = ["eunomia"] }
 melinoe = { version = "0.10.0", git = "https://github.com/ryancinsight/melinoe.git", default-features = false, features = ["alloc"] }
-# Hermes PR #156 and Leto PR #168 are merged; Cargo.lock records their reviewed
-# default sources. origin/main
-hermes-simd = { version = "0.11.0", git = "https://github.com/ryancinsight/hermes.git" }
-leto = { version = "0.52.0" }
-leto-ops = { version = "0.52.0" }
-hephaestus-wgpu = { version = "0.33.0" }
-hephaestus-core = { version = "0.33.0" }
-hephaestus-cuda = { version = "0.33.0" }
+hermes-simd = { version = "0.12.0" }
+leto = { version = "0.53.0" }
+leto-ops = { version = "0.53.0" }
+hephaestus-wgpu = { version = "0.35.0" }
+hephaestus-core = { version = "0.35.0" }
+hephaestus-cuda = { version = "0.35.0" }
 proc-macro2 = "1.0.106"
 once_cell = "1.21.4"
 parking_lot = "0.12.5"
