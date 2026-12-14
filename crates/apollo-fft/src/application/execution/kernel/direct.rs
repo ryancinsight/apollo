@@ -40,7 +40,9 @@
 //!
 //! ## Complexity
 //!
-//! `O(N²)` time and `O(1)` auxiliary space beyond the output buffer.
+//! `O(N²)` complex products and `O(N)` sine and cosine evaluations; `O(N)`
+//! auxiliary space for the twiddle table and the widened input beyond the
+//! output buffer.
 
 use core::f64::consts::TAU;
 use eunomia::{Complex, FloatElement, NumericElement};
@@ -94,10 +96,23 @@ pub fn dft_inverse<T: FloatElement>(input: &[Complex<T>]) -> Vec<Complex<T>> {
 
 /// The shared direct-summation body; `INVERSE` selects the twiddle sign and
 /// the `1/N` normalization.
+///
+/// The `N` distinct twiddles are generated once into a table indexed by the
+/// phase `j = k·n mod N`, and the input is widened into the accumulator
+/// once, so the `N²` inner terms do no trigonometry and no conversion. Each
+/// table entry is the value `twiddle` returns for its phase, so the table
+/// changes no bit of the result.
 fn direct_dft<T: FloatElement, const INVERSE: bool>(input: &[Complex<T>]) -> Vec<Complex<T>> {
     let n = input.len();
     assert!(n > 0, "DFT length must be non-zero");
     let length = T::Accumulator::from_count(n);
+    let twiddles: Vec<Complex<T::Accumulator>> = (0..n)
+        .map(|phase| twiddle::<T::Accumulator, INVERSE>(phase, n))
+        .collect();
+    let widened: Vec<Complex<T::Accumulator>> = input
+        .iter()
+        .map(|value| Complex::new(value.re.to_accumulator(), value.im.to_accumulator()))
+        .collect();
 
     (0..n)
         .map(|bin| {
@@ -106,9 +121,8 @@ fn direct_dft<T: FloatElement, const INVERSE: bool>(input: &[Complex<T>]) -> Vec
             // `phase = bin·index mod n`; both terms stay below `n`, so the
             // addition cannot overflow for any slice length.
             let mut phase = 0;
-            for &value in input {
-                let term = Complex::new(value.re.to_accumulator(), value.im.to_accumulator());
-                sum += term * twiddle::<T::Accumulator, INVERSE>(phase, n);
+            for &term in &widened {
+                sum += term * twiddles[phase];
                 phase += bin;
                 if phase >= n {
                     phase -= n;

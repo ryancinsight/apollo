@@ -22,6 +22,18 @@
   Moirai 0.12.0 under Leto Ops 0.53 and Hephaestus WGPU 0.35 keeps Memory
   0.10. Apollo passes no Memory type to Moirai, so these copies stay apart.
 
+### Performance
+
+- [patch] The direct DFT (`dft_forward`, `dft_inverse`), the reference
+  oracle of the kernel tests, generates its `N` distinct twiddles once per
+  call into a table indexed by the reduced phase `k·n mod N` and widens the
+  input once, instead of evaluating a sine and a cosine and converting the
+  input for each of the `N²` terms. Results are bit-identical; trigonometry
+  falls from `O(N²)` to `O(N)` calls for `O(N)` extra memory. In a debug
+  build the PFA correctness proptest drops from 31.3 s to 21.4 s and the
+  radix-composite `forward_n10000` test from 14.9 s to 10.2 s; the rest is
+  Eunomia's correctly rounded complex product.
+
 ## apollo-nufft 0.13.1
 
 ### Fixed
