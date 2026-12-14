@@ -5,7 +5,8 @@ mod reference;
 
 use super::*;
 use bound::{
-    forward_bound, inverse_bound, modulus_mass, round_trip_bound, roundoff, twiddle_error, Pass,
+    forward_bound, inverse_bound, modulus_mass, reference_generation_error, round_trip_bound,
+    roundoff, Pass,
 };
 use eunomia::{Bf16, Bf8, F16, F32, F64, F8};
 use reference::{assert_close, assert_impulse_response, impulse, signal, unit_circle};
@@ -291,7 +292,45 @@ fn transforms_use_the_conventional_signs() {
 fn phase_index_reduces_modulo_the_length() {
     const LENGTH: usize = 512;
     let input = impulse::<f64>(LENGTH, LENGTH - 1);
-    let tolerance = forward_bound(1, roundoff::<f64>(), modulus_mass(&input))
-        + twiddle_error(roundoff::<f64>());
+    let tolerance =
+        forward_bound(1, roundoff::<f64>(), modulus_mass(&input)) + reference_generation_error();
     assert_close(&dft_forward(&input), &unit_circle(LENGTH, 1.0), tolerance);
+}
+
+/// The forward response to a unit impulse at index 1 is the twiddle column
+/// `w_k = exp(−2π i k / N)` itself (`1·ŵ` and every sum with zero are
+/// exact). The kernel reduces each angle exactly in integers before it
+/// rounds anything, so the quarter turns `4k ≡ 0 (mod N)` are exactly
+/// `1, −i, −1, i` and `w_{N−k}` is exactly the conjugate of `w_k`, in every
+/// element type. The unreduced `f64` angle `2π k / N` misses both: its
+/// `cos(π/2)` is `6.1e−17`, and the rounding of `2π (N−k) / N` differs
+/// from that of `2π k / N`.
+fn quarter_turns_and_conjugates_are_exact<T: FloatElement>(n: usize) {
+    let spectrum = dft_forward(&impulse::<T>(n, 1));
+    let value = |k: usize| (spectrum[k].re.to_f64(), spectrum[k].im.to_f64());
+    if n % 4 == 0 {
+        let quarter = n / 4;
+        assert_eq!(value(0), (1.0, 0.0), "length {n}");
+        assert_eq!(value(quarter), (0.0, -1.0), "length {n}");
+        assert_eq!(value(2 * quarter), (-1.0, 0.0), "length {n}");
+        assert_eq!(value(3 * quarter), (0.0, 1.0), "length {n}");
+    }
+    for k in 1..n {
+        let (re, im) = value(k);
+        assert_eq!(value(n - k), (re, -im), "length {n} bin {k}");
+    }
+}
+
+#[test]
+fn quarter_turns_and_conjugate_twiddles_are_exact() {
+    for n in [3, 4, 5, 7, 8, 12, 15, 16, 20, 36, 60, 150, 360, 1024] {
+        quarter_turns_and_conjugates_are_exact::<f64>(n);
+        quarter_turns_and_conjugates_are_exact::<F64>(n);
+        quarter_turns_and_conjugates_are_exact::<f32>(n);
+        quarter_turns_and_conjugates_are_exact::<F32>(n);
+        quarter_turns_and_conjugates_are_exact::<F16>(n);
+        quarter_turns_and_conjugates_are_exact::<Bf16>(n);
+        quarter_turns_and_conjugates_are_exact::<F8>(n);
+        quarter_turns_and_conjugates_are_exact::<Bf8>(n);
+    }
 }

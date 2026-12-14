@@ -22,6 +22,22 @@
   Moirai 0.12.0 under Leto Ops 0.53 and Hephaestus WGPU 0.35 keeps Memory
   0.10. Apollo passes no Memory type to Moirai, so these copies stay apart.
 
+### Changed
+
+- [patch] The direct DFT reduces each twiddle angle `2π j / N` exactly in
+  integers to a quadrant and an angle `α < π/4` before rounding anything,
+  and takes the correctly rounded `1/√2` at `α = π/4`. Quarter turns are now
+  exactly `±1` and `±i`, `w_{N−j}` is exactly the conjugate of `w_j`, and the
+  per-component twiddle error bound falls from `2π·γ₃(u) + 2u` to
+  `(π/4)·γ₃(u) + 2u`. Against a 200-bit MPFR reference over 167 909
+  twiddles (`N` = 1–200, 256, 360, 1000, 1024, 4096, 10000, 65536, 65537)
+  the largest `f64` error falls from 11.7 to 1.46 units of `2^-53` and the
+  mean from 1.54 to 0.36; the maximum and mean output error of the direct
+  DFT on random input at `N` = 7, 64, 150, 360 and 1000 is equal or lower
+  at every length. Output bits of `dft_forward` and `dft_inverse` change
+  within that bound; the kernel tests' twiddle error bound is tightened to
+  match.
+
 ### Performance
 
 - [patch] The direct DFT (`dft_forward`, `dft_inverse`), the reference
