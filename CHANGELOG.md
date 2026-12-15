@@ -1,5 +1,18 @@
 # Changelog
 
+## [Unreleased]
+
+### Changed
+
+- [patch] Moirai resolves from crates.io at 0.12.1 instead of its Git tip.
+  Moirai 0.12.1 moves onto Mnemosyne Memory 0.11, so the graph carries a
+  single Mnemosyne Memory 0.11 instead of 0.10.2, the crates.io 0.11.0 and
+  the Mnemosyne Git copy. Melinoe also resolves from crates.io at 0.10.2, the
+  copy Moirai uses, so the validation suite's Melinoe cells keep one type
+  identity with Moirai's partitioning. The lock now holds no Git sources, so
+  `scripts/lockfile.py --check` rejects source-less packages outside the
+  workspace instead of requiring first-party Git sources.
+
 ## [0.33.0] - Eunomia 0.13 provider migration
 
 ### Breaking
