@@ -102,13 +102,10 @@ eunomia = { version = "0.13.3", default-features = false, features = ["std"] }
 # Memory 0.11 admits this workspace's Eunomia 0.13 scalar in its scratch pools.
 # Hermes 0.12 and Memory 0.11 resolve from crates.io, the source Leto 0.53
 # uses, so Apollo and Leto share one Hermes and one Memory type identity.
-# Moirai's Git tip requires Memory 0.11 from the Mnemosyne Git source, a
-# distinct package from the crates.io release, and the published Moirai 0.12.0
-# that Leto Ops 0.53 and Hephaestus WGPU 0.35 use still requires Memory 0.10.
-# Apollo passes no Memory type to Moirai, so the three coexist until Moirai
-# publishes a release on crates.io Memory 0.11.
+# Moirai 0.12.1 on crates.io requires the same Memory 0.11, so the graph
+# carries one Memory alongside Leto Ops 0.53 and Hephaestus WGPU 0.35.
 mnemosyne = { package = "mnemosyne-memory", version = "0.11.0", features = ["eunomia"] }
-melinoe = { version = "0.10.0", git = "https://github.com/ryancinsight/melinoe.git", default-features = false, features = ["alloc"] }
+melinoe = { version = "0.10.2", default-features = false, features = ["alloc"] }
 hermes-simd = { version = "0.12.0" }
 leto = { version = "0.53.0" }
 leto-ops = { version = "0.53.0" }
@@ -137,7 +134,7 @@ phastft = { version = "0.4.1", default-features = false }
 # exploits real-input symmetry over rustfft: a size-N real transform costs about
 # half a size-N complex one and yields N/2+1 bins instead of N.
 realfft = "3.5.0"
-moirai = { package = "moirai-runtime", version = "0.12.0", git = "https://github.com/ryancinsight/Moirai.git", features = ["melinoe"] }
+moirai = { package = "moirai-runtime", version = "0.12.1", features = ["melinoe"] }
 serde = { version = "1.0.228", features = ["derive"] }
 serde_json = "1.0.157"
 syn = { version = "2.0.118", features = ["full"] }
