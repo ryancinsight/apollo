@@ -70,10 +70,17 @@ fn log_radius_bound(z: Complex64) -> f64 {
 }
 
 /// Select the FFT path only when chirp-related error amplification is bounded.
-pub(crate) fn fft_safe(n: usize, m: usize, a: Complex64, w: Complex64) -> bool {
-    let d = (n.max(m) - 1) as f64;
-    let q = 0.5 * d * (d + 1.0);
-    3.0 * q * log_radius_bound(w) + (n - 1) as f64 * log_radius_bound(a) <= 4.0
+pub(crate) fn fft_safe(
+    input_len: usize,
+    output_len: usize,
+    start: Complex64,
+    ratio: Complex64,
+) -> bool {
+    let max_index = (input_len.max(output_len) - 1) as f64;
+    // Sum of chirp indices `0..=max_index`, the quadratic-exponent weight.
+    let triangular = 0.5 * max_index * (max_index + 1.0);
+    3.0 * triangular * log_radius_bound(ratio) + (input_len - 1) as f64 * log_radius_bound(start)
+        <= 4.0
 }
 
 /// Leave exponent headroom for two FFTs and their complex products.
@@ -95,34 +102,35 @@ fn recip(z: Complex64) -> Complex64 {
 /// Integer triangular chirps: T+(j)+T-(k)-T-(k-j)=jk.
 /// The positive and negative kernel offsets are deliberately asymmetric.
 pub(crate) fn chirps(
-    n: usize,
-    m: usize,
-    p: usize,
-    a: Complex64,
-    w: Complex64,
+    input_len: usize,
+    output_len: usize,
+    kernel_len: usize,
+    start: Complex64,
+    ratio: Complex64,
 ) -> (Vec<Complex64>, Vec<Complex64>, Vec<Complex64>) {
-    let mut cn = Vec::with_capacity(n);
-    let mut ck = Vec::with_capacity(m);
-    let mut g = vec![Complex64::new(0.0, 0.0); p];
-    let (mut t, mut step, mut ap) = (Z::one(), Z::one(), Z::one());
-    let (w, a) = (Z::new(w), Z::new(a));
-    for j in 0..n.max(m) {
-        let plus = t.mul(step);
-        if j < n {
-            cn.push(plus.value() * recip(ap.value()));
-            if j != 0 {
-                g[p - j] = recip(plus.value());
+    let mut chirp_n = Vec::with_capacity(input_len);
+    let mut chirp_k = Vec::with_capacity(output_len);
+    let mut kernel = vec![Complex64::new(0.0, 0.0); kernel_len];
+    let (mut triangular, mut step, mut start_power) = (Z::one(), Z::one(), Z::one());
+    let ratio_scaled = Z::new(ratio);
+    let start_scaled = Z::new(start);
+    for index in 0..input_len.max(output_len) {
+        let forward = triangular.mul(step);
+        if index < input_len {
+            chirp_n.push(forward.value() * recip(start_power.value()));
+            if index != 0 {
+                kernel[kernel_len - index] = recip(forward.value());
             }
-            ap = ap.mul(a);
+            start_power = start_power.mul(start_scaled);
         }
-        if j < m {
-            ck.push(t.value());
-            g[j] = recip(t.value());
+        if index < output_len {
+            chirp_k.push(triangular.value());
+            kernel[index] = recip(triangular.value());
         }
-        t = plus;
-        step = step.mul(w);
+        triangular = forward;
+        step = step.mul(ratio_scaled);
     }
-    (cn, ck, g)
+    (chirp_n, chirp_k, kernel)
 }
 
 // Binary exponent of a finite nonzero component, including subnormals.

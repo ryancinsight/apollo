@@ -945,7 +945,9 @@ fn czt_758_extreme_start_parameter() {
         let plan = CztPlan::new(2, 3, Complex64::new(a, 0.0), Complex64::new(1.0, 0.0))
             .expect("CZT regression");
         let out = plan.forward(&input).expect("CZT regression");
-        assert!(out.iter().all(|v| (v.re - 1.0).abs() <= 1e-14 && v.im == 0.0));
+        assert!(out
+            .iter()
+            .all(|v| (v.re - 1.0).abs() <= 1e-14 && v.im == 0.0));
     }
 }
 
