@@ -1,0 +1,39 @@
+name: Radon 791 supplemental hosted CPU timings
+on:
+  push:
+    branches: [qualification/apollo-791-hosted-9c83b998]
+permissions:
+  contents: read
+jobs:
+  cpu:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-15]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+          fetch-depth: 4
+      - name: Measure CPU inverse with identical inputs
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD^)" = 9c83b998d2c4d2d09475264f841d35d704673076
+          test "$(git rev-parse HEAD~3)" = deb2125ce124c30e271cc97fe1f05b65ef91546d
+          mkdir before after
+          git archive HEAD~3 | tar -xf - -C before
+          git archive HEAD^ | tar -xf - -C after
+          rustc -Vv
+          for dir in before after; do
+            cp qualify.rs "$dir/crates/apollo-radon/examples/qualify.rs"
+            (cd "$dir" && cargo build --locked --profile bench-quick -p apollo-radon --example qualify)
+          done
+          for dir in before after after before; do
+            echo "Measurement $dir"
+            "$dir/target/bench-quick/examples/qualify"
+          done
+          cd after
+          cargo test --locked --profile bench-quick -p apollo-radon
