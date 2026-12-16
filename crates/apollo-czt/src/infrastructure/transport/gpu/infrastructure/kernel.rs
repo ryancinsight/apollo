@@ -3,7 +3,9 @@
 //! For input `x[n]`, starting point `A`, and spiral ratio `W`, the CZT is
 //! `X[k] = sum_{n=0}^{N-1} x[n] A^{-n} W^{nk}`. The authored kernels evaluate
 //! the direct forward formula and its square-plan adjoint inverse in `f32`
-//! complex arithmetic. Hephaestus owns buffers, preparation, dispatch,
+//! complex arithmetic. Integer powers reduce the phase modulo one turn before
+//! `sin`/`cos`; the host uploads the fixed-point turn count and the logarithm
+//! of the modulus. Hephaestus owns buffers, preparation, dispatch,
 //! synchronization, and transfer; Apollo owns these transform formulas.
 
 use std::{borrow::Cow, marker::PhantomData};
@@ -17,6 +19,8 @@ use hephaestus_core::{
 
 use apollo_fft::{GpuTransformExecutor, GpuTransformPlanner, WgpuError, WgpuResult};
 use hephaestus_wgpu::WgpuDevice;
+
+use super::phase::SpiralPower;
 /// Plan payload for the chirp-z transform: logical lengths and the
 /// spiral parameters stored as IEEE bit patterns so the payload stays
 /// `Eq`/`Hash`-clean.
@@ -72,19 +76,27 @@ impl ChirpPlan {
 const WORKGROUP_SIZE: usize = 64;
 const CZT_SOURCE: &str = include_str!("shaders/czt.wgsl");
 
+/// Uniform payload for `czt.wgsl`. Field order is the shader struct layout.
 #[repr(C)]
 #[derive(Clone, Copy, Debug, Pod, Zeroable)]
 pub(super) struct CztParams {
     input_len: u32,
     output_len: u32,
-    a_re: f32,
-    a_im: f32,
-    w_re: f32,
-    w_im: f32,
-    padding: [u32; 2],
+    a_log_radius: f32,
+    w_log_radius: f32,
+    a_turns_lo: u32,
+    a_turns_hi: u32,
+    w_turns_lo: u32,
+    w_turns_hi: u32,
 }
 
 const _: () = assert!(core::mem::size_of::<CztParams>() == 32);
+const _: () = assert!(core::mem::offset_of!(CztParams, a_log_radius) == 8);
+const _: () = assert!(core::mem::offset_of!(CztParams, w_log_radius) == 12);
+const _: () = assert!(core::mem::offset_of!(CztParams, a_turns_lo) == 16);
+const _: () = assert!(core::mem::offset_of!(CztParams, a_turns_hi) == 20);
+const _: () = assert!(core::mem::offset_of!(CztParams, w_turns_lo) == 24);
+const _: () = assert!(core::mem::offset_of!(CztParams, w_turns_hi) == 28);
 
 pub(super) trait CztDirection {
     const LABEL: &'static str;
@@ -254,16 +266,17 @@ impl CztGpuKernel {
         let output_buffer = device.alloc_zeroed::<Complex32>(output.len())?;
         let kernel = CztKernel::<M>::new();
         let prepared = device.prepare(&kernel)?;
-        let a = plan.a();
-        let w = plan.w();
+        let start = SpiralPower::from_components(plan.a().re, plan.a().im);
+        let ratio = SpiralPower::from_components(plan.w().re, plan.w().im);
         let params = CztParams {
             input_len,
             output_len,
-            a_re: a.re,
-            a_im: a.im,
-            w_re: w.re,
-            w_im: w.im,
-            padding: [0; 2],
+            a_log_radius: start.log_radius(),
+            w_log_radius: ratio.log_radius(),
+            a_turns_lo: start.turns_lo(),
+            a_turns_hi: start.turns_hi(),
+            w_turns_lo: ratio.turns_lo(),
+            w_turns_hi: ratio.turns_hi(),
         };
         let grid = DispatchGrid::covering_domain([output.len(), 1, 1], [WORKGROUP_SIZE, 1, 1])?;
         let mut stream = device.stream()?;
