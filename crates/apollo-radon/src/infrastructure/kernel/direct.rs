@@ -7,17 +7,19 @@ use mnemosyne::scratch::ScratchPool;
 const RADON_HERMES_BACKPROJECT_ANGLE_THRESHOLD: usize = 256;
 
 thread_local! {
+    static DIRECTIONS: ScratchPool<f64> = const { ScratchPool::new() };
     static BACKPROJECT_SAMPLE_SCRATCH: ScratchPool<f64> = const { ScratchPool::new() };
     static BACKPROJECT_WEIGHT_SCRATCH: ScratchPool<f64> = const { ScratchPool::new() };
 }
 
-/// Release this module's two thread-local backprojection scratch pools on
+/// Release this module's three thread-local backprojection scratch pools on
 /// the calling thread: capacities return to their recorded provisions
 /// (zero unless a bounded provision was recorded), so a thread that ran a
 /// backprojection no longer holds its high-water mark for its life. The
 /// eleventh slice of APOLLO-MEM-SIBLING-THREAD-SCRATCH, following the ten
 /// landed precedents.
 pub fn release_scratch() {
+    DIRECTIONS.with(|pool| pool.release());
     BACKPROJECT_SAMPLE_SCRATCH.with(|pool| pool.release());
     BACKPROJECT_WEIGHT_SCRATCH.with(|pool| pool.release());
 }
@@ -95,26 +97,37 @@ pub fn adjoint_backproject_into(
     let flat = image
         .as_slice_mut()
         .expect("image must be contiguous (standard layout)");
-    moirai::for_each_chunk_mut_enumerated_with::<moirai::Adaptive, _, _>(flat, ncols, |r, row| {
-        let y = geometry.y(r);
-        for c in 0..cols {
-            let x = geometry.x(c);
-            row[c] = backproject_pixel(x, y, sinogram, geometry);
-        }
+    // Project with exactly the same arithmetic as forward_project_into.
+    // One read-only table per call avoids sin_cos per pixel and angle.
+    with_directions(geometry, |directions| {
+        moirai::for_each_chunk_mut_enumerated_with::<moirai::Adaptive, _, _>(
+            flat,
+            ncols,
+            |r, row| {
+                let y = geometry.y(r);
+                for (c, value) in row.iter_mut().take(cols).enumerate() {
+                    let x = geometry.x(c);
+                    *value = if directions.len() >= RADON_HERMES_BACKPROJECT_ANGLE_THRESHOLD {
+                        backproject_pixel_hermes(x, y, sinogram, geometry, directions)
+                    } else {
+                        backproject_pixel_scalar(x, y, sinogram, geometry, directions)
+                    };
+                }
+            },
+        );
     });
 }
 
-fn backproject_pixel(
-    x: f64,
-    y: f64,
-    sinogram: &Array2<f64>,
-    geometry: &ParallelBeamGeometry,
-) -> f64 {
-    if geometry.angle_count() >= RADON_HERMES_BACKPROJECT_ANGLE_THRESHOLD {
-        backproject_pixel_hermes(x, y, sinogram, geometry)
-    } else {
-        backproject_pixel_scalar(x, y, sinogram, geometry)
-    }
+fn with_directions<R>(geometry: &ParallelBeamGeometry, run: impl FnOnce(&[[f64; 2]]) -> R) -> R {
+    DIRECTIONS.with(|pool| {
+        pool.with_scratch(geometry.angle_count() * 2, |storage| {
+            let (directions, _) = storage.as_chunks_mut::<2>();
+            for (pair, angle) in directions.iter_mut().zip(geometry.angles()) {
+                *pair = angle.sin_cos().into();
+            }
+            run(directions)
+        })
+    })
 }
 
 fn backproject_pixel_scalar(
@@ -122,13 +135,12 @@ fn backproject_pixel_scalar(
     y: f64,
     sinogram: &Array2<f64>,
     geometry: &ParallelBeamGeometry,
+    directions: &[[f64; 2]],
 ) -> f64 {
-    geometry
-        .angles()
+    directions
         .iter()
         .enumerate()
-        .map(|(angle_index, angle)| {
-            let (sin_theta, cos_theta) = angle.sin_cos();
+        .map(|(angle_index, &[sin_theta, cos_theta])| {
             let det_coord = x * cos_theta + y * sin_theta;
             sample_linear(geometry.detector_index(det_coord), sinogram, angle_index)
         })
@@ -140,13 +152,14 @@ fn backproject_pixel_hermes(
     y: f64,
     sinogram: &Array2<f64>,
     geometry: &ParallelBeamGeometry,
+    directions: &[[f64; 2]],
 ) -> f64 {
     let lane_len = geometry.angle_count() * 2;
     BACKPROJECT_SAMPLE_SCRATCH.with(|sample_pool| {
         sample_pool.with_scratch(lane_len, |samples| {
             BACKPROJECT_WEIGHT_SCRATCH.with(|weight_pool| {
                 weight_pool.with_scratch(lane_len, |weights| {
-                    fill_backproject_lanes(samples, weights, x, y, sinogram, geometry);
+                    fill_backproject_lanes(samples, weights, x, y, sinogram, geometry, directions);
                     hermes_simd::dot::<f64>(samples, weights)
                         .expect("Radon backprojection Hermes dot uses equal-length angle lanes")
                 })
@@ -162,14 +175,13 @@ fn fill_backproject_lanes(
     y: f64,
     sinogram: &Array2<f64>,
     geometry: &ParallelBeamGeometry,
+    directions: &[[f64; 2]],
 ) {
-    for (angle_index, (&angle, (sample_pair, weight_pair))) in geometry
-        .angles()
+    for (angle_index, (&[sin_theta, cos_theta], (sample_pair, weight_pair))) in directions
         .iter()
         .zip(samples.chunks_exact_mut(2).zip(weights.chunks_exact_mut(2)))
         .enumerate()
     {
-        let (sin_theta, cos_theta) = angle.sin_cos();
         let det_coord = x * cos_theta + y * sin_theta;
         fill_linear_sample_weight(
             geometry.detector_index(det_coord),
@@ -264,8 +276,12 @@ mod tests {
         );
 
         for (x, y) in [(-0.5, -0.25), (0.0, 0.0), (0.75, 0.5)] {
-            let expected = backproject_pixel_scalar(x, y, &sinogram, &geometry);
-            let actual = backproject_pixel_hermes(x, y, &sinogram, &geometry);
+            let expected = with_directions(&geometry, |dirs| {
+                backproject_pixel_scalar(x, y, &sinogram, &geometry, dirs)
+            });
+            let actual = with_directions(&geometry, |dirs| {
+                backproject_pixel_hermes(x, y, &sinogram, &geometry, dirs)
+            });
             assert_abs_diff_eq!(actual, expected, epsilon = 1.0e-11);
         }
     }
@@ -282,19 +298,24 @@ mod tests {
                 (f64::from_count(angle) * 0.017).sin() + (f64::from_count(detector) * 0.031).cos()
             },
         );
-        let first = backproject_pixel_hermes(0.25, -0.5, &sinogram, &geometry);
+        let first = with_directions(&geometry, |dirs| {
+            backproject_pixel_hermes(0.25, -0.5, &sinogram, &geometry, dirs)
+        });
         let lane_len = geometry.angle_count() * 2;
         assert!(
             super::backproject_scratch_capacities().0 >= lane_len,
             "the Hermes backprojection must retain its sample lanes"
         );
         super::release_scratch();
+        DIRECTIONS.with(|pool| assert_eq!(pool.capacity(), 0));
         assert_eq!(
             super::backproject_scratch_capacities(),
             (0, 0),
             "release must return every pool to baseline"
         );
-        let second = backproject_pixel_hermes(0.25, -0.5, &sinogram, &geometry);
+        let second = with_directions(&geometry, |dirs| {
+            backproject_pixel_hermes(0.25, -0.5, &sinogram, &geometry, dirs)
+        });
         assert!(
             super::backproject_scratch_capacities().0 >= lane_len,
             "the pools must serve after release"
@@ -315,14 +336,17 @@ mod tests {
         let mut samples = vec![f64::NAN; geometry.angle_count() * 2];
         let mut weights = vec![f64::NAN; geometry.angle_count() * 2];
 
-        fill_backproject_lanes(
-            &mut samples,
-            &mut weights,
-            0.25,
-            -0.75,
-            &sinogram,
-            &geometry,
-        );
+        with_directions(&geometry, |dirs| {
+            fill_backproject_lanes(
+                &mut samples,
+                &mut weights,
+                0.25,
+                -0.75,
+                &sinogram,
+                &geometry,
+                dirs,
+            )
+        });
 
         for angle_index in 0..geometry.angle_count() {
             let angle = geometry.angles()[angle_index];
