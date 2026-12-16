@@ -44,19 +44,18 @@ fn radon_backproject(@builtin(global_invocation_id) gid: vec3<u32>) {
         let det_coord: f32 = x * cos(theta) + y * sin(theta);
         // Convert physical coordinate to fractional detector index.
         let fractional: f32 = det_coord / params.detector_spacing + 0.5 * (f32(params.detector_count) - 1.0);
-        let d0: i32 = i32(floor(fractional));
-        let d1: i32 = d0 + 1;
-        let w1: f32 = fractional - f32(d0);
-        let w0: f32 = 1.0 - w1;
-        var s0: f32 = 0.0;
-        var s1: f32 = 0.0;
-        if d0 >= 0 && u32(d0) < params.detector_count {
-            s0 = sinogram_input[ai * params.detector_count + u32(d0)];
+        if fractional <= -1.0 || fractional >= f32(params.detector_count) {
+            continue;
         }
-        if d1 >= 0 && u32(d1) < params.detector_count {
-            s1 = sinogram_input[ai * params.detector_count + u32(d1)];
+        let left = floor(fractional);
+        let base = ai * params.detector_count;
+        if left >= 0.0 {
+            value += detector_weight(fractional, left) * sinogram_input[base + u32(left)];
         }
-        value = value + w0 * s0 + w1 * s1;
+        let right = left + 1.0;
+        if right < f32(params.detector_count) && fractional > left {
+            value += detector_weight(fractional, right) * sinogram_input[base + u32(right)];
+        }
     }
     image_output[linear_idx] = value;
 }

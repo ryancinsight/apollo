@@ -126,3 +126,63 @@ fn backproject_satisfies_adjoint_identity() {
         "adjoint identity violated: <Af,g>={lhs:.6}, <f,A†g>={rhs:.6}, rel_err={rel_err:.2e}"
     );
 }
+
+#[test]
+fn truncated_detector_matches_cpu_and_gpu_inner_products() {
+    let Some(backend) = backend() else {
+        eprintln!("no adapter for truncated detector");
+        return;
+    };
+    let pi = std::f32::consts::PI;
+    let angles = [0.0, pi / 6.0, pi / 4.0, pi / 3.0];
+    let x = Array2::from_shape_fn([8, 8], |[r, c]| ((r * 3 + c * 5) % 11) as f32 / 8.0 - 0.25);
+    let g = Array2::from_shape_fn([4, 8], |[i, j]| ((i * 7 + j * 3) % 13) as f32 / 8.0 - 0.375);
+    let cpu = RadonPlan::new(
+        8,
+        8,
+        angles.iter().copied().map(f64::from).collect(),
+        8,
+        1.0,
+    )
+    .expect("plan");
+    let ax = cpu.forward(&x.mapv(f64::from)).expect("forward");
+    let atg = cpu
+        .backproject(&crate::Sinogram::new(g.mapv(f64::from)))
+        .expect("backproject");
+    let plan = backend.plan(GeometryPlan::new(8, 8, 4, 8, 1.0));
+    let a = backend
+        .execute_forward(&plan, &x, &angles)
+        .expect("device forward");
+    let b = backend
+        .execute_inverse(&plan, &g, &angles)
+        .expect("device adjoint");
+    assert_eq!(a.shape(), [4, 8]);
+    assert_eq!(b.shape(), [8, 8]);
+    for (v, w) in a
+        .iter()
+        .zip(ax.values().iter())
+        .chain(b.iter().zip(atg.iter()))
+    {
+        assert!((f64::from(*v) - w).abs() < 3e-5, "device {v}, CPU {w}");
+    }
+    let dot = |u: &Array2<f32>, v: &Array2<f32>| -> f64 {
+        u.iter()
+            .zip(v.iter())
+            .map(|(s, t)| f64::from(*s) * f64::from(*t))
+            .sum()
+    };
+    let lhs = dot(&a, &g);
+    let rhs = dot(&x, &b);
+    assert!(
+        (lhs - rhs).abs() < 2e-6 * lhs.abs().max(rhs.abs()),
+        "{lhs} vs {rhs}"
+    );
+    let reference = cpu.filtered_backprojection(&ax).expect("CPU FBP");
+    let reconstruction = backend
+        .execute_filtered_backproject(&plan, &a, &angles)
+        .expect("device FBP");
+    assert_eq!(reconstruction.shape(), reference.shape());
+    for (v, w) in reconstruction.iter().zip(reference.iter()) {
+        assert!((f64::from(*v) - w).abs() < 1e-4, "FBP device {v}, CPU {w}");
+    }
+}

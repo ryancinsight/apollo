@@ -181,32 +181,42 @@ fn fill_backproject_lanes(
     }
 }
 
-/// Deposit mass at fractional detector index into a single sinogram row
-/// using linear (nearest-two-bin) weighting.
-fn deposit(index: f64, mass: f64, row: &mut [f64]) {
-    let ncols = row.len();
-    if ncols == 0 || index < 0.0 || index > (ncols - 1) as f64 {
-        return;
+/// Zero-extended linear basis. Return the first valid bin and two weights.
+/// A zero second weight means there is no second access, including at knots.
+#[inline]
+fn detector_taps(index: f64, count: usize) -> Option<(usize, f64, f64)> {
+    if index >= 0.0 && index < count as f64 {
+        let left = index.floor() as usize;
+        let fraction = index - left as f64;
+        return Some((
+            left,
+            1.0 - fraction,
+            if left + 1 < count { fraction } else { 0.0 },
+        ));
     }
-    let left = index.floor() as usize;
-    let right_weight = index - left as f64;
-    let left_weight = 1.0 - right_weight;
-    row[left] += mass * left_weight;
-    if right_weight > 0.0 && left + 1 < ncols {
-        row[left + 1] += mass * right_weight;
+    if count != 0 && index > -1.0 && index < 0.0 {
+        return Some((0, 1.0 + index, 0.0));
+    }
+    None
+}
+
+fn deposit(index: f64, mass: f64, row: &mut [f64]) {
+    let Some((left, w0, w1)) = detector_taps(index, row.len()) else {
+        return;
+    };
+    row[left] += mass * w0;
+    if w1 > 0.0 {
+        row[left + 1] += mass * w1;
     }
 }
 
 fn sample_linear(index: f64, sinogram: &Array2<f64>, angle_index: usize) -> f64 {
-    if index < 0.0 || index > (sinogram.shape()[1] - 1) as f64 {
+    let Some((left, w0, w1)) = detector_taps(index, sinogram.shape()[1]) else {
         return 0.0;
-    }
-    let left = index.floor() as usize;
-    let right_weight = index - left as f64;
-    let left_weight = 1.0 - right_weight;
-    let mut value = sinogram[[angle_index, left]] * left_weight;
-    if right_weight > 0.0 && left + 1 < sinogram.shape()[1] {
-        value += sinogram[[angle_index, left + 1]] * right_weight;
+    };
+    let mut value = sinogram[[angle_index, left]] * w0;
+    if w1 > 0.0 {
+        value += sinogram[[angle_index, left + 1]] * w1;
     }
     value
 }
@@ -220,23 +230,19 @@ fn fill_linear_sample_weight(
 ) {
     debug_assert_eq!(samples.len(), 2);
     debug_assert_eq!(weights.len(), 2);
-    if index < 0.0 || index > (sinogram.shape()[1] - 1) as f64 {
+    let Some((left, w0, w1)) = detector_taps(index, sinogram.shape()[1]) else {
         samples.fill(0.0);
         weights.fill(0.0);
         return;
-    }
-    let left = index.floor() as usize;
-    let right_weight = index - left as f64;
-    let left_weight = 1.0 - right_weight;
+    };
     samples[0] = sinogram[[angle_index, left]];
-    weights[0] = left_weight;
-    if right_weight > 0.0 && left + 1 < sinogram.shape()[1] {
-        samples[1] = sinogram[[angle_index, left + 1]];
-        weights[1] = right_weight;
+    samples[1] = if w1 > 0.0 {
+        sinogram[[angle_index, left + 1]]
     } else {
-        samples[1] = 0.0;
-        weights[1] = 0.0;
-    }
+        0.0
+    };
+    weights[0] = w0;
+    weights[1] = w1;
 }
 
 #[cfg(test)]

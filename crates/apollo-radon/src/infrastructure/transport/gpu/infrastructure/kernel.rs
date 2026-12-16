@@ -83,13 +83,19 @@ radon_kernel!(
     ForwardKernel,
     "apollo-radon-forward",
     "radon_forward",
-    include_str!("shaders/radon.wgsl")
+    concat!(
+        include_str!("shaders/detector.wgsl"),
+        include_str!("shaders/radon.wgsl")
+    )
 );
 radon_kernel!(
     BackprojectKernel,
     "apollo-radon-backproject",
     "radon_backproject",
-    include_str!("shaders/radon_backproject.wgsl")
+    concat!(
+        include_str!("shaders/detector.wgsl"),
+        include_str!("shaders/radon_backproject.wgsl")
+    )
 );
 radon_kernel!(
     FilterKernel,
