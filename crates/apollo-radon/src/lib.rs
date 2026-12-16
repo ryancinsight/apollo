@@ -8,6 +8,13 @@
 //! backprojection uses the same weights in reverse, preserving the inner-product
 //! identity `<R f, p> = <f, R* p>`.
 //!
+//! For fractional detector index f, bin j has weight max(0, 1 - |f - j|).
+//! Both operators omit unavailable taps without renormalizing. At -0.25
+//! bin zero retains 0.75, and the last bin behaves symmetrically. This also
+//! applies to one-bin detectors and to the adjoint stage of reconstruction.
+//! Relative to strict CPU truncation, regenerate cached projections and
+//! sensitivity maps when the footprint crosses a detector endpoint.
+//!
 //! Filtered backprojection applies a direct DFT ramp filter to each projection
 //! before adjoint backprojection. This exposes the CT reconstruction primitive
 //! while keeping the forward model, adjoint, and filter in one crate-owned
