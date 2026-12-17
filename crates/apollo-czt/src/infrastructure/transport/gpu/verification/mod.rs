@@ -9,6 +9,7 @@ mod forward;
 mod inverse;
 mod leto;
 mod metadata;
+mod phase_precision;
 mod precision;
 mod rejection;
 mod support;
