@@ -1,6 +1,7 @@
 //! Complex-to-complex FFT functions and FFT frequency/shift utilities
 //! wrapping `apollo-fft`.
 
+use aequitas::systems::si::quantities::Time;
 use apollo_fft::{
     fft_1d_complex_inplace, fft_2d_complex_inplace, fft_3d_complex_inplace, fftfreq, fftshift,
     ifft_1d_complex_inplace, ifft_2d_complex_inplace, ifft_3d_complex_inplace, ifftshift, rfftfreq,
@@ -24,7 +25,10 @@ use super::support::{
 #[pyfunction]
 #[pyo3(signature = (n, d=1.0))]
 pub(crate) fn fftfreq_py<'py>(py: Python<'py>, n: usize, d: f64) -> PyResult<Py<PyAny>> {
-    vec1_into_pyarray(py, fftfreq(n, d))
+    // `d` is the sample spacing. Numpy keeps it a float; the duration is the
+    // aequitas second, and `fftfreq` returns cycles per that spacing.
+    let spacing = Time::from_base(d);
+    vec1_into_pyarray(py, fftfreq(n, spacing.into_base()))
 }
 
 /// Frequency bin centers for a length-`n` real-input FFT with sample spacing `d`.
@@ -33,7 +37,8 @@ pub(crate) fn fftfreq_py<'py>(py: Python<'py>, n: usize, d: f64) -> PyResult<Py<
 #[pyfunction]
 #[pyo3(signature = (n, d=1.0))]
 pub(crate) fn rfftfreq_py<'py>(py: Python<'py>, n: usize, d: f64) -> PyResult<Py<PyAny>> {
-    vec1_into_pyarray(py, rfftfreq(n, d))
+    let spacing = Time::from_base(d);
+    vec1_into_pyarray(py, rfftfreq(n, spacing.into_base()))
 }
 
 /// Shift the zero-frequency component to the center of the spectrum.

@@ -25,7 +25,12 @@ fn fast_type1_3d_matches_cpu_gridded_reference() {
         .iter()
         .map(|value| Complex64::new(value.re as f64, value.im as f64))
         .collect();
-    let expected = nufft_type1_3d_fast(&expected_positions, &expected_values, grid, 6);
+    let expected = nufft_type1_3d_fast(
+        crate::position3_from_metres(&expected_positions),
+        &expected_values,
+        grid,
+        6,
+    );
 
     let actual = backend
         .execute_fast_type1_3d(&plan, &positions, &values)

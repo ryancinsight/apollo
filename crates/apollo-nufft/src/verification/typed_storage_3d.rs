@@ -16,7 +16,15 @@ use leto::Array3;
 /// - f32 storage with f64 profile returns `ApolloError::Validation { field: "precision_profile" }`
 #[test]
 fn typed_type1_3d_supports_complex64_complex32_and_f16_storage() {
-    let grid = UniformGrid3D::new(2, 2, 2, 1.0, 1.0, 1.0).expect("grid");
+    let grid = UniformGrid3D::new(
+        crate::GridShape { x: 2, y: 2, z: 2 },
+        crate::AxisSpacing {
+            x: aequitas::systems::si::quantities::Length::from_base(1.0),
+            y: aequitas::systems::si::quantities::Length::from_base(1.0),
+            z: aequitas::systems::si::quantities::Length::from_base(1.0),
+        },
+    )
+    .expect("grid");
     let sigma = DEFAULT_NUFFT_OVERSAMPLING;
     let kernel_width = DEFAULT_NUFFT_KERNEL_WIDTH;
     let plan = NufftPlan3D::new(grid, sigma, kernel_width);
@@ -41,7 +49,7 @@ fn typed_type1_3d_supports_complex64_complex32_and_f16_storage() {
     ];
 
     // Allocating reference (Complex64 owner path)
-    let expected64 = plan.type1(&positions, &values64);
+    let expected64 = plan.type1(crate::position3_from_metres(&positions), &values64);
 
     // ── f64 path ──────────────────────────────────────────────────────
     let mut scratch_grid = Array3::<Complex64>::zeros([mx, my, mz]);
@@ -50,7 +58,7 @@ fn typed_type1_3d_supports_complex64_complex32_and_f16_storage() {
     let mut wz = vec![0.0_f64; 2 * w + 1];
     let mut output64 = Array3::<Complex64>::zeros([grid.nx, grid.ny, grid.nz]);
     plan.type1_typed_into(
-        &positions,
+        crate::position3_from_metres(&positions),
         &values64,
         &mut scratch_grid,
         &mut wx,
@@ -71,10 +79,10 @@ fn typed_type1_3d_supports_complex64_complex32_and_f16_storage() {
         .map(|v| Complex32::new(v.re as f32, v.im as f32))
         .collect();
     let represented32: Vec<Complex64> = values32.iter().copied().map(CpuStorage::to_cpu).collect();
-    let expected32 = plan.type1(&positions, &represented32);
+    let expected32 = plan.type1(crate::position3_from_metres(&positions), &represented32);
     let mut output32 = Array3::<Complex32>::zeros([grid.nx, grid.ny, grid.nz]);
     plan.type1_typed_into(
-        &positions,
+        crate::position3_from_metres(&positions),
         &values32,
         &mut scratch_grid,
         &mut wx,
@@ -103,12 +111,12 @@ fn typed_type1_3d_supports_complex64_complex32_and_f16_storage() {
         .map(|v| [F16::from_f32(v.re as f32), F16::from_f32(v.im as f32)])
         .collect();
     let represented16: Vec<Complex64> = values16.iter().copied().map(CpuStorage::to_cpu).collect();
-    let expected16 = plan.type1(&positions, &represented16);
+    let expected16 = plan.type1(crate::position3_from_metres(&positions), &represented16);
     let mut output16 = Array3::from_shape_fn([grid.nx, grid.ny, grid.nz], |_| {
         [F16::from_f32(0.0), F16::from_f32(0.0)]
     });
     plan.type1_typed_into(
-        &positions,
+        crate::position3_from_metres(&positions),
         &values16,
         &mut scratch_grid,
         &mut wx,
@@ -139,7 +147,7 @@ fn typed_type1_3d_supports_complex64_complex32_and_f16_storage() {
     let mut mismatch_output = Array3::<Complex32>::zeros([grid.nx, grid.ny, grid.nz]);
     let err = plan
         .type1_typed_into(
-            &positions,
+            crate::position3_from_metres(&positions),
             &values32,
             &mut scratch_grid,
             &mut wx,
@@ -167,7 +175,15 @@ fn typed_type1_3d_supports_complex64_complex32_and_f16_storage() {
 /// - f32 storage with f64 profile returns `ApolloError::Validation { field: "precision_profile" }`
 #[test]
 fn typed_type2_3d_supports_complex64_complex32_and_f16_storage() {
-    let grid = UniformGrid3D::new(2, 2, 2, 1.0, 1.0, 1.0).expect("grid");
+    let grid = UniformGrid3D::new(
+        crate::GridShape { x: 2, y: 2, z: 2 },
+        crate::AxisSpacing {
+            x: aequitas::systems::si::quantities::Length::from_base(1.0),
+            y: aequitas::systems::si::quantities::Length::from_base(1.0),
+            z: aequitas::systems::si::quantities::Length::from_base(1.0),
+        },
+    )
+    .expect("grid");
     let sigma = DEFAULT_NUFFT_OVERSAMPLING;
     let kernel_width = DEFAULT_NUFFT_KERNEL_WIDTH;
     let plan = NufftPlan3D::new(grid, sigma, kernel_width);
@@ -179,15 +195,15 @@ fn typed_type2_3d_supports_complex64_complex32_and_f16_storage() {
         Complex64::new(0.5, 0.5),
         Complex64::new(-0.75, 0.25),
     ];
-    let coeffs64 = plan.type1(&positions, &values64);
+    let coeffs64 = plan.type1(crate::position3_from_metres(&positions), &values64);
 
     // Allocating reference (Complex64 owner path)
-    let expected64 = plan.type2(&positions, &coeffs64);
+    let expected64 = plan.type2(crate::position3_from_metres(&positions), &coeffs64);
 
     // ── f64 path ──────────────────────────────────────────────────────
     let mut output64 = vec![Complex64::new(0.0, 0.0); positions.len()];
     plan.type2_typed_into(
-        &positions,
+        crate::position3_from_metres(&positions),
         &coeffs64,
         &mut output64,
         PrecisionProfile::HIGH_ACCURACY_F64,
@@ -201,10 +217,10 @@ fn typed_type2_3d_supports_complex64_complex32_and_f16_storage() {
     // ── f32 path ──────────────────────────────────────────────────────
     let coeffs32 = coeffs64.mapv(|v| Complex32::new(v.re as f32, v.im as f32));
     let represented32 = coeffs32.mapv(CpuStorage::to_cpu);
-    let expected32 = plan.type2(&positions, &represented32);
+    let expected32 = plan.type2(crate::position3_from_metres(&positions), &represented32);
     let mut output32 = vec![Complex32::new(0.0, 0.0); positions.len()];
     plan.type2_typed_into(
-        &positions,
+        crate::position3_from_metres(&positions),
         &coeffs32,
         &mut output32,
         PrecisionProfile::LOW_PRECISION_F32,
@@ -226,10 +242,10 @@ fn typed_type2_3d_supports_complex64_complex32_and_f16_storage() {
     // ── F16 path ──────────────────────────────────────────────────────
     let coeffs16 = coeffs64.mapv(|v| [F16::from_f32(v.re as f32), F16::from_f32(v.im as f32)]);
     let represented16 = coeffs16.mapv(CpuStorage::to_cpu);
-    let expected16 = plan.type2(&positions, &represented16);
+    let expected16 = plan.type2(crate::position3_from_metres(&positions), &represented16);
     let mut output16 = vec![[F16::from_f32(0.0), F16::from_f32(0.0)]; positions.len()];
     plan.type2_typed_into(
-        &positions,
+        crate::position3_from_metres(&positions),
         &coeffs16,
         &mut output16,
         PrecisionProfile::MIXED_PRECISION_F16_F32,
@@ -256,7 +272,7 @@ fn typed_type2_3d_supports_complex64_complex32_and_f16_storage() {
     let mut mismatch_output = vec![Complex32::new(0.0, 0.0); positions.len()];
     let err = plan
         .type2_typed_into(
-            &positions,
+            crate::position3_from_metres(&positions),
             &coeffs32,
             &mut mismatch_output,
             PrecisionProfile::HIGH_ACCURACY_F64,

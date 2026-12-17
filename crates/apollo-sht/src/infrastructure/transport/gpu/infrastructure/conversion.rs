@@ -169,7 +169,8 @@ pub(crate) fn grid_samples(plan: &SphericalPlan) -> WgpuResult<Vec<GridPod>> {
     let longitude_count = u32::try_from(plan.longitudes()).map_err(|_| WgpuError::InvalidPlan {
         message: format!("longitude count {} exceeds u32", plan.longitudes()),
     })?;
-    let longitude_weight = std::f64::consts::TAU / f64::from(longitude_count);
+    let longitude_weight =
+        crate::domain::metadata::direction::full_turn_over(f64::from(longitude_count));
     (0..plan.latitudes())
         .flat_map(|latitude| {
             let cos_theta = cos_theta_nodes[latitude];
@@ -183,7 +184,8 @@ pub(crate) fn grid_samples(plan: &SphericalPlan) -> WgpuResult<Vec<GridPod>> {
             Ok(GridPod {
                 cos_theta: quantize_grid_component(cos_theta, "cos(theta)")?,
                 phi: quantize_grid_component(
-                    std::f64::consts::TAU * f64::from(longitude) / f64::from(longitude_count),
+                    crate::domain::metadata::direction::full_turn_radians() * f64::from(longitude)
+                        / f64::from(longitude_count),
                     "phi",
                 )?,
                 weight: quantize_grid_component(weight, "quadrature weight")?,

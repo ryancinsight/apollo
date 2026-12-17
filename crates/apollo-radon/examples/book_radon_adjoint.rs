@@ -11,7 +11,15 @@ use leto::Array2;
 use std::f64::consts::FRAC_PI_2;
 
 fn main() {
-    let plan = RadonPlan::new(3, 3, vec![0.0, FRAC_PI_2], 3, 1.0).expect("valid plan");
+    let plan = RadonPlan::new(
+        3,
+        3,
+        apollo_radon::radians([0.0, FRAC_PI_2]),
+        3,
+        aequitas::systems::si::quantities::Length::<f64>::from_base(1.0),
+        aequitas::systems::si::quantities::Length::<f64>::from_base(1.0),
+    )
+    .expect("valid plan");
     let image = Array2::from_shape_vec([3, 3], vec![1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 8.0, 9.0])
         .expect("valid image shape");
     let sinogram = plan.forward(&image).expect("forward Radon");

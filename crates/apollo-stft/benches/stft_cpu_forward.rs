@@ -77,7 +77,11 @@ fn main() -> Result<(), apollo_bench::BenchmarkModeError> {
     let mut suite = BenchmarkSuite::new(mode.apply(BenchmarkConfig::regression()));
 
     for (frame_len, hop_len, signal_len) in PARAMETERS {
-        let plan = StftPlan::new(frame_len, hop_len).expect("benchmark dimensions are valid");
+        let plan = StftPlan::new(
+            apollo_stft::FrameLength::new(frame_len).expect("frame"),
+            apollo_stft::HopLength::new(hop_len).expect("hop"),
+        )
+        .expect("benchmark dimensions are valid");
         let signal = analytical_signal(signal_len, frame_len);
         let mut output =
             Array1::<Complex64>::zeros([plan.frame_count(signal_len) * plan.spectrum_len()]);

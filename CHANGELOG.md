@@ -2,6 +2,20 @@
 
 ## [Unreleased]
 
+### Breaking
+
+- [minor] Physical quantities on the NUFFT, SHT, Radon, Mellin, STFT and
+  wavelet public APIs are aequitas 0.11 types (or sample-count newtypes where
+  aequitas has no sample dimension). Bump together: NUFFT 0.15, SHT 0.13,
+  Radon 0.16, Mellin 0.17, STFT 0.16, wavelet 0.16. Numerical results for the
+  same metre, radian and hertz inputs are unchanged. Downstream crates that
+  call these APIs — ritk, kwavers and gaia — need to construct
+  `Length`, `Angle`, `Frequency` and the new interval and angle newtypes.
+  Positions stay `Length` displacements from the domain origin until
+  aequitas#212 adds an affine position; those sites are marked
+  `TODO(aequitas#212)`. Python signatures stay floats and are typed at the
+  boundary. GPU uniform buffers stay raw `f32`.
+
 ### Changed
 
 - [patch] Moirai resolves from crates.io at 0.12.1 instead of its Git tip.

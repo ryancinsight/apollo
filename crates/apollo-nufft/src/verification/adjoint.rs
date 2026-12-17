@@ -57,7 +57,8 @@ use leto::Array1;
 #[test]
 
 fn type1_and_type2_adjoint_relationship_1d() {
-    let domain = UniformDomain1D::new(4, 0.5).expect("domain");
+    let domain = UniformDomain1D::new(4, aequitas::systems::si::quantities::Length::from_base(0.5))
+        .expect("domain");
 
     // 3 non-uniform positions in [0, L=2.0)
 
@@ -71,7 +72,7 @@ fn type1_and_type2_adjoint_relationship_1d() {
 
     // F = A·c, length = domain.n = 4
 
-    let f = nufft_type1_1d(&positions, &values_c, domain);
+    let f = nufft_type1_1d(crate::metre_displacements(&positions), &values_c, domain);
 
     // Arbitrary frequency-domain vector of length 4.
 
@@ -89,7 +90,11 @@ fn type1_and_type2_adjoint_relationship_1d() {
 
     // G = A*·f, length = positions.len() = 3
 
-    let g = nufft_type2_1d(&freq_domain_array, &positions, domain);
+    let g = nufft_type2_1d(
+        &freq_domain_array,
+        crate::metre_displacements(&positions),
+        domain,
+    );
 
     // LHS = Re(⟨F, freq_domain⟩) = Re(Σ_k conj(F[k]) · freq_domain[k])
 

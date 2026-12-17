@@ -18,13 +18,20 @@ fn stft_wgpu_forward_matches_cpu() {
     let signal_f64: Array1<f64> =
         Array1::from(signal_f32.iter().map(|x| *x as f64).collect::<Vec<_>>());
 
-    let plan = StftWgpuPlan::new(FramePlan::new(8, 4));
+    let plan = StftWgpuPlan::new(FramePlan::new(
+        crate::FrameLength::new(8).expect("frame"),
+        crate::HopLength::new(4).expect("hop"),
+    ));
 
     let gpu_out = backend
         .execute_forward(&plan, &signal_f32)
         .expect("GPU forward STFT");
 
-    let cpu_plan = crate::StftPlan::new(8, 4).expect("CPU plan");
+    let cpu_plan = crate::StftPlan::new(
+        crate::FrameLength::new(8).expect("frame"),
+        crate::HopLength::new(4).expect("hop"),
+    )
+    .expect("CPU plan");
     let cpu_out = cpu_plan.forward(&signal_f64).expect("CPU forward STFT");
 
     assert_eq!(
@@ -64,11 +71,18 @@ fn stft_wgpu_forward_non_pot() {
     let signal = vec![
         0.5_f32, -1.0, 0.25, 0.75, -0.5, 1.5, -0.25, 0.125, 0.875, -0.625, 0.375, -0.125,
     ];
-    let plan = StftWgpuPlan::new(FramePlan::new(6, 3));
+    let plan = StftWgpuPlan::new(FramePlan::new(
+        crate::FrameLength::new(6).expect("frame"),
+        crate::HopLength::new(3).expect("hop"),
+    ));
     let actual = backend
         .execute_forward(&plan, &signal)
         .expect("GPU non-power-of-two forward");
-    let cpu_plan = crate::StftPlan::new(6, 3).expect("CPU plan");
+    let cpu_plan = crate::StftPlan::new(
+        crate::FrameLength::new(6).expect("frame"),
+        crate::HopLength::new(3).expect("hop"),
+    )
+    .expect("CPU plan");
     let expected = cpu_plan
         .forward(&Array1::from(
             signal
@@ -108,7 +122,10 @@ fn stft_wgpu_forward_large_frame() {
         })
         .collect();
 
-    let plan = StftWgpuPlan::new(FramePlan::new(FRAME_LEN, HOP_LEN));
+    let plan = StftWgpuPlan::new(FramePlan::new(
+        crate::FrameLength::new(FRAME_LEN).expect("frame"),
+        crate::HopLength::new(HOP_LEN).expect("hop"),
+    ));
     let frame_count = 1 + SIGNAL_LEN.div_ceil(HOP_LEN);
 
     let spectrum = backend
@@ -156,12 +173,19 @@ fn stft_wgpu_forward_non_power_of_two_400() {
     let signal_f64: leto::Array1<f64> =
         leto::Array1::from(signal_f32.iter().map(|&x| x as f64).collect::<Vec<_>>());
 
-    let gpu_plan = StftWgpuPlan::new(FramePlan::new(FRAME_LEN, HOP_LEN));
+    let gpu_plan = StftWgpuPlan::new(FramePlan::new(
+        crate::FrameLength::new(FRAME_LEN).expect("frame"),
+        crate::HopLength::new(HOP_LEN).expect("hop"),
+    ));
     let gpu_out = backend
         .execute_forward(&gpu_plan, &signal_f32)
         .expect("GPU non-power-of-two forward");
 
-    let cpu_plan = StftPlan::new(FRAME_LEN, HOP_LEN).expect("CPU plan");
+    let cpu_plan = StftPlan::new(
+        crate::FrameLength::new(FRAME_LEN).expect("frame"),
+        crate::HopLength::new(HOP_LEN).expect("hop"),
+    )
+    .expect("CPU plan");
     let cpu_out = cpu_plan.forward(&signal_f64).expect("CPU forward STFT");
 
     assert_eq!(

@@ -9,7 +9,11 @@ extern crate apollo_stft;
 use apollo_stft::StftPlan;
 
 fn main() {
-    let plan = StftPlan::new(8, 4).expect("valid plan");
+    let plan = StftPlan::new(
+        apollo_stft::FrameLength::new(8).expect("frame"),
+        apollo_stft::HopLength::new(4).expect("hop"),
+    )
+    .expect("valid plan");
     println!("frame length : {}", plan.frame_len());
     println!("hop length   : {}", plan.hop_len());
     assert_eq!(plan.frame_len(), 8);

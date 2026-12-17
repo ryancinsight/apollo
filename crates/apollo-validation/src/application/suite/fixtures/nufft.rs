@@ -3,7 +3,8 @@
 use super::super::SuiteResult;
 use super::builders::{published_complex_fixture, published_real_fixture_with_threshold};
 use crate::domain::report::PublishedFixtureReport;
-use apollo_nufft::{nufft_type1_1d, nufft_type2_1d, UniformDomain1D};
+use aequitas::systems::si::quantities::Length;
+use apollo_nufft::{metre_displacements, nufft_type1_1d, nufft_type2_1d, UniformDomain1D};
 use eunomia::Complex64;
 use leto::Array1;
 
@@ -16,8 +17,12 @@ use leto::Array1;
 /// Therefore F[k] = 1+0i for all k=0..3, with zero floating-point error.
 /// Reference: "NUFFT Type-1 definition: F[k] = Σ_j f[j]·exp(-2πi·k·x_j/L); at x_j=0, F[k]=1 for all k"
 pub(crate) fn nufft_impulse_at_origin_fixture() -> SuiteResult<PublishedFixtureReport> {
-    let domain = UniformDomain1D::new(4, std::f64::consts::FRAC_PI_2)?;
-    let actual = nufft_type1_1d(&[0.0], &[Complex64::new(1.0, 0.0)], domain);
+    let domain = UniformDomain1D::new(4, Length::from_base(std::f64::consts::FRAC_PI_2))?;
+    let actual = nufft_type1_1d(
+        metre_displacements(&[0.0]),
+        &[Complex64::new(1.0, 0.0)],
+        domain,
+    );
     let expected = [Complex64::new(1.0, 0.0); 4];
     Ok(published_complex_fixture(
         "NUFFT",
@@ -41,9 +46,13 @@ pub(crate) fn nufft_impulse_at_origin_fixture() -> SuiteResult<PublishedFixtureR
 /// All errors are well within the 1×10⁻¹² published-fixture threshold.
 /// Reference: "NUFFT Type-1 definition: F[k]=exp(-2πi·k_signed·x₀/L) for unit source at x₀=L/4 (Dutt and Rokhlin 1993)"
 pub(crate) fn nufft_quarter_period_phase_fixture() -> SuiteResult<PublishedFixtureReport> {
-    let domain = UniformDomain1D::new(4, std::f64::consts::FRAC_PI_2)?;
+    let domain = UniformDomain1D::new(4, Length::from_base(std::f64::consts::FRAC_PI_2))?;
     let x0 = std::f64::consts::FRAC_PI_2; // L/4 = (4·π/2)/4 = π/2
-    let actual = nufft_type1_1d(&[x0], &[Complex64::new(1.0, 0.0)], domain);
+    let actual = nufft_type1_1d(
+        metre_displacements(&[x0]),
+        &[Complex64::new(1.0, 0.0)],
+        domain,
+    );
     let expected = [
         Complex64::new(1.0, 0.0),
         Complex64::new(0.0, -1.0),
@@ -85,12 +94,12 @@ pub(crate) fn nufft_quarter_period_phase_fixture() -> SuiteResult<PublishedFixtu
 ///            adjoint identity eq. (1.8); Greengard & Lee (2004) §2 proof.
 pub(crate) fn nufft_type1_type2_adjoint_inner_product_fixture(
 ) -> SuiteResult<PublishedFixtureReport> {
-    let domain = UniformDomain1D::new(2, 0.5)?;
+    let domain = UniformDomain1D::new(2, Length::from_base(0.5))?;
     let positions = vec![0.0_f64, 0.5];
     let c = vec![Complex64::new(1.0, 0.0), Complex64::new(2.0, 0.0)];
     let f_arr = Array1::from(vec![Complex64::new(3.0, 0.0), Complex64::new(4.0, 0.0)]);
-    let capital_f = nufft_type1_1d(&positions, &c, domain);
-    let g = nufft_type2_1d(&f_arr, &positions, domain);
+    let capital_f = nufft_type1_1d(metre_displacements(&positions), &c, domain);
+    let g = nufft_type2_1d(&f_arr, metre_displacements(&positions), domain);
     let lhs: f64 = capital_f
         .iter()
         .zip(f_arr.iter())

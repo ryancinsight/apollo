@@ -15,7 +15,11 @@ fn fast_type2_1d_matches_cpu_gridded_reference() {
         return;
     };
 
-    let domain = UniformDomain1D::new(8, 0.25).expect("domain");
+    let domain = UniformDomain1D::new(
+        8,
+        aequitas::systems::si::quantities::Length::from_base(0.25),
+    )
+    .expect("domain");
     let plan = NufftWgpuPlan1D::new(domain, 2, 6);
     let positions = [0.0_f32, 0.25, 0.7, 1.15, 1.8];
     let coefficients = [
@@ -35,7 +39,7 @@ fn fast_type2_1d_matches_cpu_gridded_reference() {
         .collect();
     let expected = nufft_type2_1d_fast(
         &Array1::from(expected_coefficients),
-        &expected_positions,
+        crate::metre_displacements(&expected_positions),
         domain,
         6,
     );
@@ -56,7 +60,11 @@ fn fast_type2_1d_typed_mixed_storage_matches_represented_input() {
         return;
     };
 
-    let domain = UniformDomain1D::new(8, 0.25).expect("domain");
+    let domain = UniformDomain1D::new(
+        8,
+        aequitas::systems::si::quantities::Length::from_base(0.25),
+    )
+    .expect("domain");
     let plan = NufftWgpuPlan1D::new(domain, 2, 6);
     let positions = [0.0_f32, 0.25, 0.7, 1.15, 1.8];
     let coefficients16 = [
@@ -104,7 +112,11 @@ fn fast_type2_1d_normalization_invariance() {
     };
 
     let n = 16;
-    let domain = UniformDomain1D::new(n, 0.25).expect("domain");
+    let domain = UniformDomain1D::new(
+        n,
+        aequitas::systems::si::quantities::Length::from_base(0.25),
+    )
+    .expect("domain");
     let plan = NufftWgpuPlan1D::new(
         domain,
         DEFAULT_NUFFT_OVERSAMPLING,
@@ -120,7 +132,7 @@ fn fast_type2_1d_normalization_invariance() {
     let expected_positions: Vec<f64> = positions.iter().map(|&x| x as f64).collect();
     let expected = nufft_type2_1d_fast(
         &Array1::from(expected_coefficients),
-        &expected_positions,
+        crate::metre_displacements(&expected_positions),
         domain,
         DEFAULT_NUFFT_KERNEL_WIDTH,
     );
@@ -163,7 +175,11 @@ fn fast_type2_1d_diagnostics_capture_load_and_ifft_grids() {
         return;
     };
 
-    let domain = UniformDomain1D::new(8, 0.25).expect("domain");
+    let domain = UniformDomain1D::new(
+        8,
+        aequitas::systems::si::quantities::Length::from_base(0.25),
+    )
+    .expect("domain");
     let plan = NufftWgpuPlan1D::new(domain, 2, 6);
     let positions = [0.0_f32, 0.25, 0.7, 1.15, 1.8];
     let coefficients = [

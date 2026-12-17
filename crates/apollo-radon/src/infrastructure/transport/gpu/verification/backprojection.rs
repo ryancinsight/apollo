@@ -33,14 +33,28 @@ fn backproject_matches_cpu_reference() {
     ];
     let angles_f32: Vec<f32> = angles_f64.iter().map(|&a| a as f32).collect();
     // CPU forward then backproject (f64 reference path).
-    let cpu_plan = RadonPlan::new(3, 3, angles_f64.clone(), 7, 1.0).expect("cpu plan");
+    let cpu_plan = RadonPlan::new(
+        3,
+        3,
+        crate::radians(angles_f64.clone()),
+        7,
+        aequitas::systems::si::quantities::Length::<f64>::from_base(1.0),
+        aequitas::systems::si::quantities::Length::<f64>::from_base(1.0),
+    )
+    .expect("cpu plan");
     let sinogram_cpu = cpu_plan.forward(&image_f64).expect("cpu forward");
     let cpu_bp = cpu_plan
         .backproject(&sinogram_cpu)
         .expect("cpu backproject");
     // GPU backproject using f32 sinogram derived from the f64 CPU result.
     let sinogram_f32 = sinogram_cpu.values().mapv(|v| v as f32);
-    let gpu_plan = backend.plan(GeometryPlan::new(3, 3, angles_f32.len(), 7, 1.0));
+    let gpu_plan = backend.plan(GeometryPlan::new(
+        3,
+        3,
+        angles_f32.len(),
+        7,
+        aequitas::systems::si::quantities::Length::<f64>::from_base(1.0),
+    ));
     let gpu_bp = backend
         .execute_inverse(&gpu_plan, &sinogram_f32, &angles_f32)
         .expect("gpu backproject");
@@ -60,7 +74,13 @@ fn execute_inverse_rejects_sinogram_shape_mismatch() {
     let Some(backend) = backend() else {
         return;
     };
-    let plan = backend.plan(GeometryPlan::new(3, 3, 2, 5, 1.0));
+    let plan = backend.plan(GeometryPlan::new(
+        3,
+        3,
+        2,
+        5,
+        aequitas::systems::si::quantities::Length::<f64>::from_base(1.0),
+    ));
     let wrong_sinogram = Array2::<f32>::zeros([3, 5]);
     let angles = vec![0.0_f32, std::f32::consts::FRAC_PI_2];
     let err = backend
@@ -86,7 +106,15 @@ fn backproject_satisfies_adjoint_identity() {
     ];
     let angles_f32: Vec<f32> = angles_f64.iter().map(|&a| a as f32).collect();
 
-    let cpu_plan = RadonPlan::new(3, 3, angles_f64, 5, 1.0).expect("cpu plan");
+    let cpu_plan = RadonPlan::new(
+        3,
+        3,
+        crate::radians(angles_f64),
+        5,
+        aequitas::systems::si::quantities::Length::<f64>::from_base(1.0),
+        aequitas::systems::si::quantities::Length::<f64>::from_base(1.0),
+    )
+    .expect("cpu plan");
     let af = cpu_plan.forward(&f_f64).expect("cpu forward");
 
     let g = leto::Array2::from_shape_vec(
@@ -104,7 +132,13 @@ fn backproject_satisfies_adjoint_identity() {
         .map(|(a, b)| *a * f64::from(*b))
         .sum();
 
-    let gpu_plan = backend.plan(GeometryPlan::new(3, 3, 3, 5, 1.0));
+    let gpu_plan = backend.plan(GeometryPlan::new(
+        3,
+        3,
+        3,
+        5,
+        aequitas::systems::si::quantities::Length::<f64>::from_base(1.0),
+    ));
     let adj_g = backend
         .execute_inverse(&gpu_plan, &g, &angles_f32)
         .expect("gpu backproject");
@@ -140,16 +174,34 @@ fn truncated_detector_matches_cpu_and_gpu_inner_products() {
     let cpu = RadonPlan::new(
         8,
         8,
-        angles.iter().copied().map(f64::from).collect(),
+        {
+            let angles: Vec<f64> = angles.iter().copied().map(f64::from).collect();
+            angles
+                .iter()
+                .copied()
+                .map(
+                    aequitas::systems::si::quantities::Angle::<f64>::from_unit::<
+                        aequitas::systems::si::units::Radian,
+                    >,
+                )
+                .collect()
+        },
         8,
-        1.0,
+        aequitas::systems::si::quantities::Length::<f64>::from_base(1.0),
+        aequitas::systems::si::quantities::Length::<f64>::from_base(1.0),
     )
     .expect("plan");
     let ax = cpu.forward(&x.mapv(f64::from)).expect("forward");
     let atg = cpu
         .backproject(&crate::Sinogram::new(g.mapv(f64::from)))
         .expect("backproject");
-    let plan = backend.plan(GeometryPlan::new(8, 8, 4, 8, 1.0));
+    let plan = backend.plan(GeometryPlan::new(
+        8,
+        8,
+        4,
+        8,
+        aequitas::systems::si::quantities::Length::<f64>::from_base(1.0),
+    ));
     let a = backend
         .execute_forward(&plan, &x, &angles)
         .expect("device forward");

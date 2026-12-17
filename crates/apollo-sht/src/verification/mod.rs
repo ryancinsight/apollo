@@ -231,7 +231,12 @@ mod tests {
             std::f64::consts::PI,
         ] {
             for &phi in &[0.0_f64, 1.0, std::f64::consts::PI, std::f64::consts::TAU] {
-                let y00 = spherical_harmonic(0, 0, theta, phi);
+                let y00 = spherical_harmonic(
+                    0,
+                    0,
+                    crate::PolarAngle::from_radians(theta),
+                    crate::Azimuth::from_radians(phi),
+                );
                 assert!(
                     (y00.re - expected).abs() < 1e-14,
                     "Y_0^0 real part at (theta={theta}, phi={phi}): expected {expected}, got {}",

@@ -109,20 +109,20 @@ impl DwtCoefficients {
 /// CWT coefficient matrix with shape `(scales, samples)`.
 #[derive(Debug, Clone, PartialEq)]
 pub struct CwtCoefficients {
-    scales: Vec<f64>,
+    scales: Vec<crate::WaveletScale>,
     values: Array2<f64>,
 }
 
 impl CwtCoefficients {
     /// Create CWT coefficient storage.
     #[must_use]
-    pub fn new(scales: Vec<f64>, values: Array2<f64>) -> Self {
+    pub fn new(scales: Vec<crate::WaveletScale>, values: Array2<f64>) -> Self {
         Self { scales, values }
     }
 
     /// Return CWT scales.
     #[must_use]
-    pub fn scales(&self) -> &[f64] {
+    pub fn scales(&self) -> &[crate::WaveletScale] {
         &self.scales
     }
 

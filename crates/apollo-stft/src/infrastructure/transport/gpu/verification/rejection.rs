@@ -19,7 +19,10 @@ fn geometry_overflow_returns_typed_error_without_panicking() {
         ),
         (2, 2, "frame_count * frame_len overflows host address space"),
     ] {
-        let plan = StftWgpuPlan::new(FramePlan::new(frame_len, hop_len));
+        let plan = StftWgpuPlan::new(FramePlan::new(
+            crate::FrameLength::new(frame_len).expect("frame"),
+            crate::HopLength::new(hop_len).expect("hop"),
+        ));
         let error = forward_output_len(&plan, usize::MAX).expect_err("geometry must overflow");
         let WgpuError::InvalidPlan { message } = error else {
             panic!("geometry overflow returned the wrong error: {error:?}");
@@ -33,7 +36,10 @@ fn geometry_mismatch_rejects_before_host_output_mutation() {
     let Some(backend) = backend() else {
         return;
     };
-    let plan = StftWgpuPlan::new(FramePlan::new(8, 4));
+    let plan = StftWgpuPlan::new(FramePlan::new(
+        crate::FrameLength::new(8).expect("frame"),
+        crate::HopLength::new(4).expect("hop"),
+    ));
     let signal = (0..16)
         .map(|index| index as f32 * 0.125)
         .collect::<Vec<_>>();
@@ -44,7 +50,10 @@ fn geometry_mismatch_rejects_before_host_output_mutation() {
     let forward_before = buffers.fwd_output().to_vec();
     let inverse_before = buffers.inv_output().to_vec();
 
-    let wrong_plan = StftWgpuPlan::new(FramePlan::new(6, 3));
+    let wrong_plan = StftWgpuPlan::new(FramePlan::new(
+        crate::FrameLength::new(6).expect("frame"),
+        crate::HopLength::new(3).expect("hop"),
+    ));
     let error = backend
         .execute_forward_with_buffers(&wrong_plan, &signal, &mut buffers)
         .expect_err("foreign geometry must fail");
@@ -70,7 +79,10 @@ fn foreign_device_rejects_before_host_output_mutation() {
     let Some(foreign) = backend() else {
         return;
     };
-    let plan = StftWgpuPlan::new(FramePlan::new(8, 4));
+    let plan = StftWgpuPlan::new(FramePlan::new(
+        crate::FrameLength::new(8).expect("frame"),
+        crate::HopLength::new(4).expect("hop"),
+    ));
     let signal = (0..16)
         .map(|index| (index as f32 * 0.31).sin())
         .collect::<Vec<_>>();

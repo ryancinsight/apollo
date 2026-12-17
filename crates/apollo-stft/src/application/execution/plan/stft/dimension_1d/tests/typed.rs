@@ -8,7 +8,11 @@ use leto::Array1;
 
 #[test]
 fn typed_paths_support_f64_f32_and_mixed_f16_storage() {
-    let plan = StftPlan::new(8, 4).expect("valid plan");
+    let plan = StftPlan::new(
+        crate::FrameLength::new(8).expect("frame"),
+        crate::HopLength::new(4).expect("hop"),
+    )
+    .expect("valid plan");
     let signal64 = Array1::from((0..16).map(|i| (i as f64 * 0.2).sin()).collect::<Vec<_>>());
     let expected = plan.forward(&signal64).expect("forward");
 
@@ -67,7 +71,11 @@ fn typed_paths_support_f64_f32_and_mixed_f16_storage() {
 
 #[test]
 fn typed_paths_reuse_bridge_workspace_capacity() {
-    let plan = StftPlan::new(8, 4).expect("valid plan");
+    let plan = StftPlan::new(
+        crate::FrameLength::new(8).expect("frame"),
+        crate::HopLength::new(4).expect("hop"),
+    )
+    .expect("valid plan");
     let signal = Array1::from((0..16).map(|i| (i as f32 * 0.2).sin()).collect::<Vec<_>>());
     let spectrum_len = plan.frame_count(signal.size()) * plan.spectrum_len();
     let mut first_spectrum = Array1::<Complex32>::zeros([spectrum_len]);
@@ -128,7 +136,11 @@ fn typed_paths_reuse_bridge_workspace_capacity() {
 
 #[test]
 fn typed_path_rejects_profile_storage_mismatch() {
-    let plan = StftPlan::new(8, 4).expect("valid plan");
+    let plan = StftPlan::new(
+        crate::FrameLength::new(8).expect("frame"),
+        crate::HopLength::new(4).expect("hop"),
+    )
+    .expect("valid plan");
     let signal = Array1::from(vec![1.0_f32; 16]);
     let mut output =
         Array1::<Complex32>::zeros([plan.frame_count(signal.size()) * plan.spectrum_len()]);

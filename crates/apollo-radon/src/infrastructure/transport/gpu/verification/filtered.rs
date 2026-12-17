@@ -31,13 +31,27 @@ fn filtered_backproject_matches_cpu_reference() {
         .collect();
     let angles_f32: Vec<f32> = angles_f64.iter().map(|&a| a as f32).collect();
 
-    let cpu_plan = RadonPlan::new(3, 3, angles_f64, 5, 1.0).expect("cpu plan");
+    let cpu_plan = RadonPlan::new(
+        3,
+        3,
+        crate::radians(angles_f64),
+        5,
+        aequitas::systems::si::quantities::Length::<f64>::from_base(1.0),
+        aequitas::systems::si::quantities::Length::<f64>::from_base(1.0),
+    )
+    .expect("cpu plan");
     let cpu_sinogram = cpu_plan.forward(&image_f64).expect("cpu forward");
     let cpu_fbp = cpu_plan
         .filtered_backprojection(&cpu_sinogram)
         .expect("cpu fbp");
 
-    let gpu_plan = backend.plan(GeometryPlan::new(3, 3, 4, 5, 1.0));
+    let gpu_plan = backend.plan(GeometryPlan::new(
+        3,
+        3,
+        4,
+        5,
+        aequitas::systems::si::quantities::Length::<f64>::from_base(1.0),
+    ));
     let sinogram_f32 = cpu_sinogram.values().mapv(|v| v as f32);
     let gpu_fbp = backend
         .execute_filtered_backproject(&gpu_plan, &sinogram_f32, &angles_f32)
@@ -60,7 +74,13 @@ fn filtered_backproject_rejects_sinogram_shape_mismatch() {
     let Some(backend) = backend() else {
         return;
     };
-    let plan = backend.plan(GeometryPlan::new(3, 3, 2, 5, 1.0));
+    let plan = backend.plan(GeometryPlan::new(
+        3,
+        3,
+        2,
+        5,
+        aequitas::systems::si::quantities::Length::<f64>::from_base(1.0),
+    ));
     let wrong_sinogram = Array2::<f32>::zeros([3, 5]);
     let angles = vec![0.0_f32, std::f32::consts::FRAC_PI_2];
     let err = backend

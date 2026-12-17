@@ -10,7 +10,15 @@
 
 #[cfg(test)]
 mod tests {
-    use crate::{ContinuousWavelet, CwtPlan, DiscreteWavelet, DwtPlan, WaveletError};
+    use crate::{ContinuousWavelet, CwtPlan, DiscreteWavelet, DwtPlan, WaveletError, WaveletScale};
+
+    fn ws(values: &[f64]) -> Vec<WaveletScale> {
+        values
+            .iter()
+            .copied()
+            .map(|value| WaveletScale::samples(value).expect("scale"))
+            .collect()
+    }
     use eunomia::assert_abs_diff_eq;
     use proptest::prelude::*;
     use proptest::proptest;
@@ -79,7 +87,7 @@ mod tests {
     #[test]
     fn cwt_impulse_response_peaks_at_impulse_shift() {
         let signal = [0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0];
-        let plan = CwtPlan::new(7, vec![1.0], ContinuousWavelet::Ricker).expect("plan");
+        let plan = CwtPlan::new(7, ws(&[1.0]), ContinuousWavelet::Ricker).expect("plan");
         let coefficients = plan.transform(&signal).expect("cwt");
         let values = coefficients.values();
         let cols = values.shape()[1];
@@ -95,18 +103,29 @@ mod tests {
     #[test]
     fn cwt_rejects_invalid_contracts() {
         assert_eq!(
-            CwtPlan::new(0, vec![1.0], ContinuousWavelet::Ricker).unwrap_err(),
+            CwtPlan::new(0, ws(&[1.0]), ContinuousWavelet::Ricker).unwrap_err(),
             WaveletError::EmptySignal
         );
         assert_eq!(
-            CwtPlan::new(8, vec![], ContinuousWavelet::Ricker).unwrap_err(),
+            CwtPlan::new(8, Vec::<WaveletScale>::new(), ContinuousWavelet::Ricker).unwrap_err(),
             WaveletError::EmptyScales
         );
         assert_eq!(
-            CwtPlan::new(8, vec![0.0], ContinuousWavelet::Ricker).unwrap_err(),
+            WaveletScale::samples(0.0).unwrap_err(),
             WaveletError::InvalidScale
         );
-        let plan = CwtPlan::new(8, vec![1.0], ContinuousWavelet::Ricker).expect("plan");
+        assert_eq!(
+            CwtPlan::new(
+                8,
+                ws(&[1.0]),
+                ContinuousWavelet::Morlet {
+                    omega0: crate::morlet_carrier(f64::NAN),
+                },
+            )
+            .unwrap_err(),
+            WaveletError::InvalidCarrier
+        );
+        let plan = CwtPlan::new(8, ws(&[1.0]), ContinuousWavelet::Ricker).expect("plan");
         assert_eq!(
             plan.transform(&[1.0, 2.0]).unwrap_err(),
             WaveletError::LengthMismatch
@@ -150,8 +169,15 @@ mod tests {
         let omega_signal = omega0 / s_resonant;
         let n = 32usize;
         let signal: Vec<f64> = (0..n).map(|i| (omega_signal * i as f64).cos()).collect();
-        let scales = vec![s_resonant, 16.0_f64];
-        let plan = CwtPlan::new(n, scales, ContinuousWavelet::Morlet { omega0 }).expect("plan");
+        let scales = ws(&[s_resonant, 16.0]);
+        let plan = CwtPlan::new(
+            n,
+            scales,
+            ContinuousWavelet::Morlet {
+                omega0: crate::morlet_carrier(omega0),
+            },
+        )
+        .expect("plan");
         let coeffs = plan.transform(&signal).expect("transform");
         let values = coeffs.values();
         let cols = values.shape()[1];
@@ -185,7 +211,9 @@ mod tests {
             .map(|i| {
                 let t = -support + i as f64 * step;
                 crate::infrastructure::kernel::continuous::mother_wavelet(
-                    ContinuousWavelet::Morlet { omega0 },
+                    ContinuousWavelet::Morlet {
+                        omega0: crate::morlet_carrier(omega0),
+                    },
                     t,
                 ) * step
             })
@@ -196,7 +224,7 @@ mod tests {
     #[test]
     fn ricker_cwt_zero_signal_gives_zero_coefficients() {
         let signal = vec![0.0_f64; 16];
-        let scales = vec![1.0, 2.0];
+        let scales = ws(&[1.0, 2.0]);
         let plan = CwtPlan::new(signal.len(), scales, ContinuousWavelet::Ricker).unwrap();
         let coeffs = plan.transform(&signal).unwrap();
         for &c in coeffs.values().iter() {

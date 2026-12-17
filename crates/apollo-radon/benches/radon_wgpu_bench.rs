@@ -61,7 +61,9 @@ fn bench_forward(suite: &mut BenchmarkSuite) {
             image_size,
             angle_count,
             detector_count,
-            detector_spacing(detector_count),
+            aequitas::systems::si::quantities::Length::<f64>::from_base(detector_spacing(
+                detector_count,
+            )),
         ));
         let image = gaussian_phantom(image_size, image_size);
         let angles = projection_angles(angle_count);
@@ -90,7 +92,9 @@ fn bench_filtered_backproject(suite: &mut BenchmarkSuite) {
             image_size,
             angle_count,
             detector_count,
-            detector_spacing(detector_count),
+            aequitas::systems::si::quantities::Length::<f64>::from_base(detector_spacing(
+                detector_count,
+            )),
         ));
         let image = gaussian_phantom(image_size, image_size);
         let angles = projection_angles(angle_count);

@@ -41,7 +41,10 @@ fn stft_wgpu_reusable_buffers() {
         .map(|n| (2.0 * std::f32::consts::PI * 16.0 * n as f32 / FRAME_LEN as f32).sin())
         .collect();
 
-    let plan = StftWgpuPlan::new(FramePlan::new(FRAME_LEN, HOP_LEN));
+    let plan = StftWgpuPlan::new(FramePlan::new(
+        crate::FrameLength::new(FRAME_LEN).expect("frame"),
+        crate::HopLength::new(HOP_LEN).expect("hop"),
+    ));
     let frame_count = 1 + SIGNAL_LEN.div_ceil(HOP_LEN);
 
     // ── Allocating path (reference) ───────────────────────────────────────
@@ -124,7 +127,10 @@ fn stft_wgpu_non_pot_structural() {
         return;
     };
     let signal = vec![0.0f32; 24];
-    let plan = StftWgpuPlan::new(FramePlan::new(6, 3));
+    let plan = StftWgpuPlan::new(FramePlan::new(
+        crate::FrameLength::new(6).expect("frame"),
+        crate::HopLength::new(3).expect("hop"),
+    ));
     let output = backend
         .execute_forward(&plan, &signal)
         .expect("selected-axis non-power-of-two forward");
@@ -138,7 +144,10 @@ fn stft_wgpu_make_buffers_non_pot() {
     let Some(backend) = backend() else {
         return;
     };
-    let plan = StftWgpuPlan::new(FramePlan::new(6, 3));
+    let plan = StftWgpuPlan::new(FramePlan::new(
+        crate::FrameLength::new(6).expect("frame"),
+        crate::HopLength::new(3).expect("hop"),
+    ));
     let signal_len = 24usize;
     let buffers = backend
         .make_buffers(&plan, signal_len)
@@ -173,7 +182,10 @@ fn stft_wgpu_forward_buffers_400() {
     let signal_f64: leto::Array1<f64> =
         leto::Array1::from(signal_f32.iter().map(|&x| x as f64).collect::<Vec<_>>());
 
-    let plan = StftWgpuPlan::new(FramePlan::new(FRAME_LEN, HOP_LEN));
+    let plan = StftWgpuPlan::new(FramePlan::new(
+        crate::FrameLength::new(FRAME_LEN).expect("frame"),
+        crate::HopLength::new(HOP_LEN).expect("hop"),
+    ));
     let mut buffers = backend
         .make_buffers(&plan, SIGNAL_LEN)
         .expect("make_buffers non-PoT");
@@ -182,7 +194,11 @@ fn stft_wgpu_forward_buffers_400() {
         .execute_forward_with_buffers(&plan, &signal_f32, &mut buffers)
         .expect("forward with buffers");
 
-    let cpu_plan = StftPlan::new(FRAME_LEN, HOP_LEN).expect("CPU plan");
+    let cpu_plan = StftPlan::new(
+        crate::FrameLength::new(FRAME_LEN).expect("frame"),
+        crate::HopLength::new(HOP_LEN).expect("hop"),
+    )
+    .expect("CPU plan");
     let cpu_out = cpu_plan.forward(&signal_f64).expect("CPU forward");
 
     let gpu_spectrum = buffers.fwd_output();
@@ -224,8 +240,15 @@ fn stft_wgpu_inverse_buffers_400() {
     let signal_f64: leto::Array1<f64> =
         leto::Array1::from(signal_f32.iter().map(|&x| x as f64).collect::<Vec<_>>());
 
-    let plan = StftWgpuPlan::new(FramePlan::new(FRAME_LEN, HOP_LEN));
-    let cpu_plan = StftPlan::new(FRAME_LEN, HOP_LEN).expect("CPU plan");
+    let plan = StftWgpuPlan::new(FramePlan::new(
+        crate::FrameLength::new(FRAME_LEN).expect("frame"),
+        crate::HopLength::new(HOP_LEN).expect("hop"),
+    ));
+    let cpu_plan = StftPlan::new(
+        crate::FrameLength::new(FRAME_LEN).expect("frame"),
+        crate::HopLength::new(HOP_LEN).expect("hop"),
+    )
+    .expect("CPU plan");
     let cpu_spectrum = cpu_plan.forward(&signal_f64).expect("CPU forward");
     let spectrum_f32: Vec<Complex32> = cpu_spectrum
         .iter()
@@ -303,7 +326,10 @@ fn assert_two_input_reuse(
     hop_len: usize,
     signal_len: usize,
 ) {
-    let plan = StftWgpuPlan::new(FramePlan::new(frame_len, hop_len));
+    let plan = StftWgpuPlan::new(FramePlan::new(
+        crate::FrameLength::new(frame_len).expect("frame"),
+        crate::HopLength::new(hop_len).expect("hop"),
+    ));
     let mut buffers = backend.make_buffers(&plan, signal_len).expect("buffers");
     let retained_host_storage = host_storage_identity(&buffers);
     let first_signal = (0..signal_len)

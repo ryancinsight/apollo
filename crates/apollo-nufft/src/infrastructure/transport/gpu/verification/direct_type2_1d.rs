@@ -13,7 +13,11 @@ fn type2_rejects_coefficient_length_mismatch() {
     let Some(backend) = backend() else {
         return;
     };
-    let domain = UniformDomain1D::new(8, 0.25).expect("domain");
+    let domain = UniformDomain1D::new(
+        8,
+        aequitas::systems::si::quantities::Length::from_base(0.25),
+    )
+    .expect("domain");
     let plan = NufftWgpuPlan1D::new(domain, 2, 6);
     let error = backend
         .execute_type2_1d(&plan, &[Complex32::new(1.0, 0.0); 4], &[0.0_f32, 0.25, 0.7])
@@ -26,7 +30,11 @@ fn type2_matches_cpu_exact_reference() {
     let Some(backend) = backend() else {
         return;
     };
-    let domain = UniformDomain1D::new(8, 0.25).expect("domain");
+    let domain = UniformDomain1D::new(
+        8,
+        aequitas::systems::si::quantities::Length::from_base(0.25),
+    )
+    .expect("domain");
     let plan = NufftWgpuPlan1D::new(domain, 2, 6);
     let positions = [0.0_f32, 0.25, 0.7, 1.15, 1.8];
     let coefficients = [
@@ -49,7 +57,7 @@ fn type2_matches_cpu_exact_reference() {
         .collect::<Vec<_>>();
     let expected = nufft_type2_1d(
         &Array1::from(expected_coefficients),
-        &expected_positions,
+        crate::metre_displacements(&expected_positions),
         domain,
     );
     let actual = backend
@@ -66,7 +74,11 @@ fn type2_strided_leto_matches_slice_path() {
     let Some(backend) = backend() else {
         return;
     };
-    let domain = UniformDomain1D::new(4, 0.25).expect("domain");
+    let domain = UniformDomain1D::new(
+        4,
+        aequitas::systems::si::quantities::Length::from_base(0.25),
+    )
+    .expect("domain");
     let plan = NufftWgpuPlan1D::new(domain, 2, 6);
     let coefficients = vec![
         Complex32::new(1.0, 0.0),
@@ -99,7 +111,11 @@ fn type2_typed_storage_matches_represented_input() {
     let Some(backend) = backend() else {
         return;
     };
-    let domain = UniformDomain1D::new(8, 0.25).expect("domain");
+    let domain = UniformDomain1D::new(
+        8,
+        aequitas::systems::si::quantities::Length::from_base(0.25),
+    )
+    .expect("domain");
     let plan = NufftWgpuPlan1D::new(domain, 2, 6);
     let positions = [0.0_f32, 0.25, 0.7, 1.15, 1.8];
     let coefficients = [

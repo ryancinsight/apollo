@@ -29,6 +29,9 @@ pub enum WaveletError {
     /// CWT scale is non-finite or non-positive.
     #[error("CWT scales must be finite and > 0")]
     InvalidScale,
+    /// Morlet carrier is non-finite.
+    #[error("Morlet carrier must be finite")]
+    InvalidCarrier,
     /// Coefficient storage does not match the plan.
     #[error("coefficient storage does not match the plan")]
     CoefficientShapeMismatch,

@@ -51,7 +51,8 @@ fn nearest_images_and_open_edges_match_exhaustive_cells() {
         let arrange = info_span!("arrange", n, w).entered();
         let m = 2 * n;
         let plan = gpu.plan_1d(
-            UniformDomain1D::new(n, 2.0).expect("positive line spacing"),
+            UniformDomain1D::new(n, aequitas::systems::si::quantities::Length::from_base(2.0))
+                .expect("positive line spacing"),
             2,
             w,
         );

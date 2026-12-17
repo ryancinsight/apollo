@@ -36,6 +36,8 @@ fn sample_field(plan: &ShtPlan) -> Array2<Complex64> {
         let theta = plan.theta(lat);
         for lon in 0..n_lon {
             let phi = plan.phi(lon);
+            let theta = theta.radians();
+            let phi = phi.radians();
             samples[[lat, lon]] = Complex64::new(
                 (2.0 * theta).cos() * (3.0 * phi).sin() + 0.25,
                 (theta).sin() * (2.0 * phi).cos() - 0.125,
@@ -59,7 +61,8 @@ fn direct_forward(plan: &ShtPlan, samples: &Array2<Complex64>) -> SphericalHarmo
         let weight = plan.theta_weights[lat] * longitude_weight;
         let row = &row_buffer[lat * n_lon..lat * n_lon + n_lon];
         for &(degree, order) in &all_modes(max_degree) {
-            let contribution = sht_forward_mode_sum(row, degree, order, theta, n_lon) * weight;
+            let contribution =
+                sht_forward_mode_sum(row, degree, order, theta.radians(), n_lon) * weight;
             let existing = coefficients.get(degree, order);
             coefficients.set(degree, order, existing + contribution);
         }
@@ -79,7 +82,12 @@ fn direct_inverse(
     for lat in 0..n_lat {
         let theta = plan.theta(lat);
         for lon in 0..n_lon {
-            samples[[lat, lon]] = sht_inverse_sample(coefficients, &modes, theta, plan.phi(lon));
+            samples[[lat, lon]] = sht_inverse_sample(
+                coefficients,
+                &modes,
+                theta.radians(),
+                plan.phi(lon).radians(),
+            );
         }
     }
     samples

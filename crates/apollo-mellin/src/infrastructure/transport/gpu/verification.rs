@@ -71,15 +71,19 @@ mod tests {
                 .execute_forward(&plan, &signal, signal_min, signal_max)
                 .expect("wgpu forward execution");
 
-            let cpu_plan = MellinPlan::new(8, 1.0, 8.0).expect("cpu plan");
+            let cpu_plan = MellinPlan::new(
+                8,
+                crate::ScaleInterval::new(1.0, 8.0).expect("valid scale interval"),
+            )
+            .expect("cpu plan");
             let cpu = cpu_plan
                 .forward_spectrum(
                     &signal
                         .iter()
                         .map(|&value| f64::from(value))
                         .collect::<Vec<_>>(),
-                    f64::from(signal_min),
-                    f64::from(signal_max),
+                    crate::ScaleInterval::new(f64::from(signal_min), f64::from(signal_max))
+                        .expect("signal scale"),
                 )
                 .expect("cpu forward");
 

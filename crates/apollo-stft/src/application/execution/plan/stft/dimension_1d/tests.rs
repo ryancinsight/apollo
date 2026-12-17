@@ -20,7 +20,11 @@ use proptest::prelude::*;
 
 #[test]
 fn forward_and_inverse_roundtrip_for_cola_case() {
-    let plan = StftPlan::new(8, 4).expect("valid plan");
+    let plan = StftPlan::new(
+        crate::FrameLength::new(8).expect("frame"),
+        crate::HopLength::new(4).expect("hop"),
+    )
+    .expect("valid plan");
     let signal = Array1::from(vec![
         1.0, -1.0, 0.5, 2.0, -0.75, 0.25, 1.5, -0.5, 0.125, 0.875, -1.25, 0.75,
     ]);
@@ -33,7 +37,11 @@ fn forward_and_inverse_roundtrip_for_cola_case() {
 
 #[test]
 fn forward_into_matches_allocating_path() {
-    let plan = StftPlan::new(8, 4).expect("valid plan");
+    let plan = StftPlan::new(
+        crate::FrameLength::new(8).expect("frame"),
+        crate::HopLength::new(4).expect("hop"),
+    )
+    .expect("valid plan");
     let signal = Array1::from((0..16).map(|i| (i as f64 * 0.2).sin()).collect::<Vec<_>>());
     let expected = plan.forward(&signal).expect("forward");
     let mut actual = Array1::<Complex64>::zeros([expected.size()]);
@@ -47,7 +55,11 @@ fn forward_into_matches_allocating_path() {
 
 #[test]
 fn inverse_into_reuses_wola_workspace_capacity() {
-    let plan = StftPlan::new(8, 4).expect("valid plan");
+    let plan = StftPlan::new(
+        crate::FrameLength::new(8).expect("frame"),
+        crate::HopLength::new(4).expect("hop"),
+    )
+    .expect("valid plan");
     let signal = Array1::from((0..16).map(|i| (i as f64 * 0.2).sin()).collect::<Vec<_>>());
     let spectrum = plan.forward(&signal).expect("forward");
     let frame_work_len = plan.frame_count(signal.size()) * plan.frame_len();
@@ -164,19 +176,29 @@ fn hermes_inverse_windowing_matches_scalar_formula_at_threshold() {
 #[test]
 fn rejects_invalid_parameters() {
     assert!(matches!(
-        StftPlan::new(0, 4),
+        crate::FrameLength::new(0),
         Err(StftError::EmptyFrameLength)
     ));
-    assert!(matches!(StftPlan::new(8, 0), Err(StftError::EmptyHopSize)));
     assert!(matches!(
-        StftPlan::new(4, 8),
+        crate::HopLength::new(0),
+        Err(StftError::EmptyHopSize)
+    ));
+    assert!(matches!(
+        StftPlan::new(
+            crate::FrameLength::new(4).expect("frame"),
+            crate::HopLength::new(8).expect("hop")
+        ),
         Err(StftError::HopExceedsFrame)
     ));
 }
 
 #[test]
 fn input_too_short_is_rejected() {
-    let plan = StftPlan::new(8, 4).expect("valid plan");
+    let plan = StftPlan::new(
+        crate::FrameLength::new(8).expect("frame"),
+        crate::HopLength::new(4).expect("hop"),
+    )
+    .expect("valid plan");
     let signal = Array1::from(vec![0.0; 4]);
     assert!(matches!(
         plan.forward(&signal),
@@ -187,21 +209,40 @@ fn input_too_short_is_rejected() {
 #[test]
 fn window_values_are_validated() {
     assert_eq!(
-        StftPlan::with_window_values(8, 4, vec![1.0f64; 6]).err(),
+        StftPlan::with_window_values(
+            crate::FrameLength::new(8).expect("frame"),
+            crate::HopLength::new(4).expect("hop"),
+            vec![1.0f64; 6]
+        )
+        .err(),
         Some(StftError::WindowLengthMismatch)
     );
     let mut values = vec![1.0f64; 8];
     values[3] = f64::NAN;
     assert_eq!(
-        StftPlan::with_window_values(8, 4, values).err(),
+        StftPlan::with_window_values(
+            crate::FrameLength::new(8).expect("frame"),
+            crate::HopLength::new(4).expect("hop"),
+            values
+        )
+        .err(),
         Some(StftError::InvalidWindowParameter)
     );
 }
 
 #[test]
 fn hann_plan_is_the_default_plan() {
-    let default = StftPlan::new(8, 4).expect("valid plan");
-    let hann = StftPlan::with_window(8, 4, Window::Hann).expect("valid plan");
+    let default = StftPlan::new(
+        crate::FrameLength::new(8).expect("frame"),
+        crate::HopLength::new(4).expect("hop"),
+    )
+    .expect("valid plan");
+    let hann = StftPlan::with_window(
+        crate::FrameLength::new(8).expect("frame"),
+        crate::HopLength::new(4).expect("hop"),
+        Window::Hann,
+    )
+    .expect("valid plan");
     assert_eq!(default.window(), hann.window());
 }
 
@@ -240,12 +281,36 @@ fn every_window_reconstructs_what_it_analyzed() {
         .collect();
     for hop_len in [frame_len / 2, frame_len / 4] {
         let plans = [
-            StftPlan::with_window(frame_len, hop_len, Window::Hann),
-            StftPlan::with_window(frame_len, hop_len, Window::Hamming),
-            StftPlan::with_window(frame_len, hop_len, Window::Blackman),
-            StftPlan::with_window(frame_len, hop_len, Window::Tukey { alpha: 0.5 }),
-            StftPlan::with_window_values(frame_len, hop_len, ramp.clone()),
-            StftPlan::with_window_values(frame_len, hop_len, scaled_hann.clone()),
+            StftPlan::with_window(
+                crate::FrameLength::new(frame_len).expect("frame"),
+                crate::HopLength::new(hop_len).expect("hop"),
+                Window::Hann,
+            ),
+            StftPlan::with_window(
+                crate::FrameLength::new(frame_len).expect("frame"),
+                crate::HopLength::new(hop_len).expect("hop"),
+                Window::Hamming,
+            ),
+            StftPlan::with_window(
+                crate::FrameLength::new(frame_len).expect("frame"),
+                crate::HopLength::new(hop_len).expect("hop"),
+                Window::Blackman,
+            ),
+            StftPlan::with_window(
+                crate::FrameLength::new(frame_len).expect("frame"),
+                crate::HopLength::new(hop_len).expect("hop"),
+                Window::Tukey { alpha: 0.5 },
+            ),
+            StftPlan::with_window_values(
+                crate::FrameLength::new(frame_len).expect("frame"),
+                crate::HopLength::new(hop_len).expect("hop"),
+                ramp.clone(),
+            ),
+            StftPlan::with_window_values(
+                crate::FrameLength::new(frame_len).expect("frame"),
+                crate::HopLength::new(hop_len).expect("hop"),
+                scaled_hann.clone(),
+            ),
         ];
         for plan in plans {
             let plan = plan.expect("valid plan");
@@ -304,8 +369,12 @@ fn a_plan_at_the_floor_holds_the_square_root_law() {
         let mut window = vec![1.0; frame_len];
         window[0] = faint;
         window[frame_len / 2] = faint;
-        let plan = StftPlan::with_window_values(frame_len, hop_len, window)
-            .expect("a weight ratio above the floor is accepted");
+        let plan = StftPlan::with_window_values(
+            crate::FrameLength::new(frame_len).expect("frame"),
+            crate::HopLength::new(hop_len).expect("hop"),
+            window,
+        )
+        .expect("a weight ratio above the floor is accepted");
         let spectrum = plan.forward(&signal).expect("forward");
         let recovered = plan.inverse(&spectrum, signal_len).expect("inverse");
         (0..signal_len).fold(0.0f64, |m, i| m.max((recovered[i] - signal[i]).abs()))
@@ -366,8 +435,12 @@ fn a_plan_at_the_floor_holds_the_square_root_law() {
 /// the first samples are covered only by the window's zero half.
 #[test]
 fn uncovered_signal_ends_refuse_the_inverse() {
-    let plan = StftPlan::with_window_values(8, 2, [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0, 1.0])
-        .expect("valid plan");
+    let plan = StftPlan::with_window_values(
+        crate::FrameLength::new(8).expect("frame"),
+        crate::HopLength::new(2).expect("hop"),
+        [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0, 1.0],
+    )
+    .expect("valid plan");
     let signal = Array1::from(
         (0..16)
             .map(|i| (i as f64 * 0.3).sin() + 0.6)
@@ -384,7 +457,11 @@ fn uncovered_signal_ends_refuse_the_inverse() {
 fn a_window_that_does_not_overlap_add_refuses_the_inverse() {
     // Symmetric Hann is zero at both ends: a hop of the whole frame gives
     // residue 0 no energy.
-    let plan = StftPlan::new(8, 8).expect("valid plan");
+    let plan = StftPlan::new(
+        crate::FrameLength::new(8).expect("frame"),
+        crate::HopLength::new(8).expect("hop"),
+    )
+    .expect("valid plan");
     let signal = Array1::from((0..32).map(|i| (i as f64 * 0.3).sin()).collect::<Vec<_>>());
     let spectrum = plan.forward(&signal).expect("the forward is defined");
     assert_eq!(
@@ -403,7 +480,7 @@ proptest::proptest! {
         prop_assume!(frame_len <= signal_len);
         prop_assume!(hop_len <= frame_len);
         prop_assume!(hop_len + 2 <= frame_len);
-        let plan = StftPlan::new(frame_len, hop_len).expect("valid plan");
+        let plan = StftPlan::new(crate::FrameLength::new(frame_len).expect("frame"), crate::HopLength::new(hop_len).expect("hop")).expect("valid plan");
         let signal = Array1::from(
             (0..signal_len).map(|i| (i as f64 * 0.37).sin()).collect::<Vec<_>>(),
         );

@@ -85,7 +85,11 @@ fn periodic_line_and_moving_plan() {
     let _trace = trace();
     let arrange = info_span!("arrange").entered();
     let Some(gpu) = backend() else { return };
-    let domain = UniformDomain1D::new(16, 0.1875).expect("positive line spacing");
+    let domain = UniformDomain1D::new(
+        16,
+        aequitas::systems::si::quantities::Length::from_base(0.1875),
+    )
+    .expect("positive line spacing");
     let plan = gpu.plan_1d(domain, 2, 6);
     let mut x = [
         268435456.0_f32,
@@ -153,7 +157,15 @@ fn periodic_volume_matches_signed_modes_and_adjoint() {
     let _trace = trace();
     let arrange = info_span!("arrange").entered();
     let Some(gpu) = backend() else { return };
-    let grid = UniformGrid3D::new(9, 5, 3, 0.25, 0.5, 1.0).expect("positive grid spacing");
+    let grid = UniformGrid3D::new(
+        crate::GridShape { x: 9, y: 5, z: 3 },
+        crate::AxisSpacing {
+            x: aequitas::systems::si::quantities::Length::from_base(0.25),
+            y: aequitas::systems::si::quantities::Length::from_base(0.5),
+            z: aequitas::systems::si::quantities::Length::from_base(1.0),
+        },
+    )
+    .expect("positive grid spacing");
     let plan = gpu.plan_3d(grid, 2, 6);
     let mut x = [
         (0.0, -0.75, 1.5),

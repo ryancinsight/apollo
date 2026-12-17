@@ -13,25 +13,24 @@ use leto::Array2;
 #[derive(Debug, Clone, PartialEq)]
 pub struct CwtPlan {
     len: usize,
-    scales: Vec<f64>,
+    scales: Vec<crate::WaveletScale>,
     wavelet: ContinuousWavelet,
 }
 
 impl CwtPlan {
     /// Create a CWT plan for a real-valued signal length and scale list.
-    pub fn new(len: usize, scales: Vec<f64>, wavelet: ContinuousWavelet) -> WaveletResult<Self> {
+    pub fn new(
+        len: usize,
+        scales: Vec<crate::WaveletScale>,
+        wavelet: ContinuousWavelet,
+    ) -> WaveletResult<Self> {
         if len == 0 {
             return Err(WaveletError::EmptySignal);
         }
         if scales.is_empty() {
             return Err(WaveletError::EmptyScales);
         }
-        if scales
-            .iter()
-            .any(|scale| !scale.is_finite() || *scale <= 0.0)
-        {
-            return Err(WaveletError::InvalidScale);
-        }
+        wavelet.validate()?;
         Ok(Self {
             len,
             scales,
@@ -53,7 +52,7 @@ impl CwtPlan {
 
     /// Return scales.
     #[must_use]
-    pub fn scales(&self) -> &[f64] {
+    pub fn scales(&self) -> &[crate::WaveletScale] {
         &self.scales
     }
 
@@ -99,7 +98,7 @@ impl CwtPlan {
             self.scales.len(),
             |scale_index| {
                 let mut row = vec![0.0; self.len];
-                spectrum.row_into(self.wavelet, self.scales[scale_index], &mut row);
+                spectrum.row_into(self.wavelet, self.scales[scale_index].value(), &mut row);
                 row
             },
         );
@@ -119,7 +118,12 @@ impl CwtPlan {
         moirai::map_collect_index_with::<moirai::Adaptive, _, _>(output_len, |index| {
             let scale_index = index / self.len;
             let shift = index % self.len;
-            coefficient(signal, self.wavelet, self.scales[scale_index], shift)
+            coefficient(
+                signal,
+                self.wavelet,
+                self.scales[scale_index].value(),
+                shift,
+            )
         })
     }
 
@@ -174,10 +178,24 @@ mod tests {
     use apollo_fft::F16;
     use eunomia::assert_abs_diff_eq;
 
+    fn ws(values: &[f64]) -> Vec<crate::WaveletScale> {
+        values
+            .iter()
+            .copied()
+            .map(|value| crate::WaveletScale::samples(value).expect("scale"))
+            .collect()
+    }
+
     #[test]
     fn typed_cwt_paths_support_f64_f32_and_mixed_f16_storage() {
-        let plan = CwtPlan::new(4, vec![1.0, 2.0], ContinuousWavelet::Morlet { omega0: 5.0 })
-            .expect("valid CWT plan");
+        let plan = CwtPlan::new(
+            4,
+            ws(&[1.0, 2.0]),
+            ContinuousWavelet::Morlet {
+                omega0: crate::morlet_carrier(5.0),
+            },
+        )
+        .expect("valid CWT plan");
         let signal64 = [1.0_f64, -0.5, 0.25, 2.0];
         let expected = plan.transform(&signal64).expect("CWT");
 
@@ -216,8 +234,14 @@ mod tests {
 
     #[test]
     fn leto_transform_matches_slice_reference() {
-        let plan = CwtPlan::new(4, vec![1.0, 2.0], ContinuousWavelet::Morlet { omega0: 5.0 })
-            .expect("valid CWT plan");
+        let plan = CwtPlan::new(
+            4,
+            ws(&[1.0, 2.0]),
+            ContinuousWavelet::Morlet {
+                omega0: crate::morlet_carrier(5.0),
+            },
+        )
+        .expect("valid CWT plan");
         let signal = [1.0_f64, -0.5, 0.25, 2.0];
         let leto_signal =
             leto::Array1::from_shape_vec([signal.len()], signal.to_vec()).expect("leto signal");
@@ -234,7 +258,7 @@ mod tests {
     #[test]
     fn leto_strided_transform_matches_slice_reference() {
         let plan =
-            CwtPlan::new(4, vec![1.0, 2.0], ContinuousWavelet::Ricker).expect("valid CWT plan");
+            CwtPlan::new(4, ws(&[1.0, 2.0]), ContinuousWavelet::Ricker).expect("valid CWT plan");
         let signal = [1.0_f64, -0.5, 0.25, 2.0];
         let mut interleaved = Vec::with_capacity(signal.len() * 2);
         for value in signal {
@@ -259,8 +283,14 @@ mod tests {
 
     #[test]
     fn typed_leto_transform_matches_slice_reference() {
-        let plan = CwtPlan::new(4, vec![1.0, 2.0], ContinuousWavelet::Morlet { omega0: 5.0 })
-            .expect("valid CWT plan");
+        let plan = CwtPlan::new(
+            4,
+            ws(&[1.0, 2.0]),
+            ContinuousWavelet::Morlet {
+                omega0: crate::morlet_carrier(5.0),
+            },
+        )
+        .expect("valid CWT plan");
         let signal = [1.0_f32, -0.5, 0.25, 2.0];
         let leto_signal =
             leto::Array1::from_shape_vec([signal.len()], signal.to_vec()).expect("leto signal");
@@ -311,10 +341,12 @@ mod tests {
         use crate::infrastructure::kernel::continuous::coefficient;
         use crate::infrastructure::kernel::continuous::convolution::FFT_CWT_LEN_THRESHOLD;
 
-        let scales = vec![0.75_f64, 2.0, 6.5, 25.0];
+        let scales = ws(&[0.75_f64, 2.0, 6.5, 25.0]);
         for wavelet in [
             ContinuousWavelet::Ricker,
-            ContinuousWavelet::Morlet { omega0: 5.0 },
+            ContinuousWavelet::Morlet {
+                omega0: crate::morlet_carrier(5.0),
+            },
         ] {
             // Straddles the threshold in both directions, including the
             // exact boundary and a non-power-of-two length above it.
@@ -331,7 +363,8 @@ mod tests {
                     .collect();
                 let plan = CwtPlan::new(len, scales.clone(), wavelet).expect("valid CWT plan");
                 let actual = plan.transform(&signal).expect("CWT");
-                for (scale_index, &scale) in scales.iter().enumerate() {
+                for (scale_index, scale) in scales.iter().copied().enumerate() {
+                    let scale = scale.value();
                     let bound = plan_difference_bound(&signal, wavelet, scale);
                     for shift in 0..len {
                         let expected = coefficient(&signal, wavelet, scale, shift);
@@ -349,7 +382,7 @@ mod tests {
 
     #[test]
     fn typed_cwt_rejects_profile_and_shape_mismatch() {
-        let plan = CwtPlan::new(4, vec![1.0], ContinuousWavelet::Ricker).expect("valid CWT plan");
+        let plan = CwtPlan::new(4, ws(&[1.0]), ContinuousWavelet::Ricker).expect("valid CWT plan");
         let signal = [1.0_f32, -1.0, 0.5, -0.25];
         let mut output = Array2::<f32>::zeros([1, 4]);
         assert!(matches!(

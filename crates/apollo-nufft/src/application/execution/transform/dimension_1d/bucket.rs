@@ -42,12 +42,12 @@ where
     F: FnMut(usize, f64, usize) -> T,
 {
     let buckets = bucket_count(oversampled_len, kernel_width);
-    let bucket_scale = buckets as f64 / domain.length();
+    let bucket_scale = buckets as f64 / domain.length_base();
     let mut indexed: Vec<_> = positions
         .iter()
         .enumerate()
         .map(|(original_index, &x)| {
-            let x_mod = x.rem_euclid(domain.length());
+            let x_mod = x.rem_euclid(domain.length_base());
             let bucket = ((x_mod * bucket_scale).floor() as usize).min(buckets - 1);
             project(original_index, x_mod, bucket)
         })

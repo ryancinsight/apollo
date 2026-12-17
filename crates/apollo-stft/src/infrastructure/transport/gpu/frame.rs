@@ -13,8 +13,11 @@ impl FramePlan {
     ///
     /// Validation (`0 < hop_len <= frame_len`) runs at dispatch.
     #[must_use]
-    pub const fn new(frame_len: usize, hop_len: usize) -> Self {
-        Self { frame_len, hop_len }
+    pub const fn new(frame_len: crate::FrameLength, hop_len: crate::HopLength) -> Self {
+        Self {
+            frame_len: frame_len.samples(),
+            hop_len: hop_len.samples(),
+        }
     }
 
     /// Return the frame length carried by this payload.

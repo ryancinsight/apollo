@@ -44,13 +44,16 @@ fn capabilities_reflect_forward_and_inverse_surface() {
 
 #[test]
 fn plan_preserves_frame_and_hop_length() {
-    let plan = StftWgpuPlan::new(FramePlan::new(8, 4));
+    let plan = StftWgpuPlan::new(FramePlan::new(
+        crate::FrameLength::new(8).expect("frame"),
+        crate::HopLength::new(4).expect("hop"),
+    ));
     assert_eq!(plan.payload().frame_len(), 8);
     assert_eq!(plan.payload().hop_len(), 4);
     assert_eq!(plan.len(), 8);
     assert!(!plan.is_empty());
-    assert!(StftWgpuPlan::new(FramePlan::new(0, 4)).is_empty());
-    assert!(StftWgpuPlan::new(FramePlan::new(8, 0)).validate().is_err());
+    assert!(crate::FrameLength::new(0).is_err());
+    assert!(crate::HopLength::new(0).is_err());
 }
 
 #[test]
@@ -69,20 +72,27 @@ fn stft_wgpu_rejects_invalid_plan() {
     let Some(backend) = backend() else {
         return;
     };
-    // zero frame_len
-    let r = backend.execute_forward(&StftWgpuPlan::new(FramePlan::new(0, 4)), &[0.0f32; 8]);
-    assert!(matches!(r, Err(WgpuError::InvalidPlan { .. })), "{r:?}");
-
-    // zero hop_len
-    let r = backend.execute_forward(&StftWgpuPlan::new(FramePlan::new(8, 0)), &[0.0f32; 8]);
-    assert!(matches!(r, Err(WgpuError::InvalidPlan { .. })), "{r:?}");
+    assert!(crate::FrameLength::new(0).is_err());
+    assert!(crate::HopLength::new(0).is_err());
 
     // hop > frame
-    let r = backend.execute_forward(&StftWgpuPlan::new(FramePlan::new(4, 8)), &[0.0f32; 4]);
+    let r = backend.execute_forward(
+        &StftWgpuPlan::new(FramePlan::new(
+            crate::FrameLength::new(4).expect("frame"),
+            crate::HopLength::new(8).expect("hop"),
+        )),
+        &[0.0f32; 4],
+    );
     assert!(matches!(r, Err(WgpuError::InvalidPlan { .. })), "{r:?}");
 
     // signal too short
-    let r = backend.execute_forward(&StftWgpuPlan::new(FramePlan::new(8, 4)), &[0.0f32; 4]);
+    let r = backend.execute_forward(
+        &StftWgpuPlan::new(FramePlan::new(
+            crate::FrameLength::new(8).expect("frame"),
+            crate::HopLength::new(4).expect("hop"),
+        )),
+        &[0.0f32; 4],
+    );
     assert!(matches!(r, Err(WgpuError::InputTooShort { .. })), "{r:?}");
 }
 

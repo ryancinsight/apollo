@@ -21,7 +21,15 @@ mod tests {
         let image =
             leto::Array2::from_shape_vec([3, 3], vec![1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 8.0, 9.0])
                 .unwrap();
-        let plan = RadonPlan::new(3, 3, vec![0.0], 3, 1.0).expect("plan");
+        let plan = RadonPlan::new(
+            3,
+            3,
+            crate::radians([0.0]),
+            3,
+            aequitas::systems::si::quantities::Length::<f64>::from_base(1.0),
+            aequitas::systems::si::quantities::Length::<f64>::from_base(1.0),
+        )
+        .expect("plan");
         let sinogram = plan.forward(&image).expect("forward");
         let row = sinogram.values().as_slice().expect("contiguous sinogram");
 
@@ -35,7 +43,15 @@ mod tests {
         let image =
             leto::Array2::from_shape_vec([3, 3], vec![1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 8.0, 9.0])
                 .unwrap();
-        let plan = RadonPlan::new(3, 3, vec![std::f64::consts::FRAC_PI_2], 3, 1.0).expect("plan");
+        let plan = RadonPlan::new(
+            3,
+            3,
+            crate::radians([std::f64::consts::FRAC_PI_2]),
+            3,
+            aequitas::systems::si::quantities::Length::<f64>::from_base(1.0),
+            aequitas::systems::si::quantities::Length::<f64>::from_base(1.0),
+        )
+        .expect("plan");
         let sinogram = plan.forward(&image).expect("forward");
         let row = sinogram.values().as_slice().expect("contiguous sinogram");
 
@@ -49,8 +65,15 @@ mod tests {
         let image = leto::Array2::from_shape_vec([2, 2], vec![1.0, -2.0, 0.5, 3.0]).unwrap();
         let detector_values =
             leto::Array2::from_shape_vec([2, 3], vec![2.0, -1.0, 0.25, 1.5, 0.0, -0.75]).unwrap();
-        let plan =
-            RadonPlan::new(2, 2, vec![0.0, std::f64::consts::FRAC_PI_4], 3, 1.0).expect("plan");
+        let plan = RadonPlan::new(
+            2,
+            2,
+            crate::radians([0.0, std::f64::consts::FRAC_PI_4]),
+            3,
+            aequitas::systems::si::quantities::Length::<f64>::from_base(1.0),
+            aequitas::systems::si::quantities::Length::<f64>::from_base(1.0),
+        )
+        .expect("plan");
         let forward = plan.forward(&image).expect("forward");
         let probe = crate::Sinogram::new(detector_values);
         let backprojected = plan.backproject(&probe).expect("backproject");
@@ -72,7 +95,10 @@ mod tests {
 
     #[test]
     fn ramp_filter_removes_projection_dc_component() {
-        let filtered = ramp_filter_projection(&[3.0; 8], 1.0);
+        let filtered = ramp_filter_projection(
+            &[3.0; 8],
+            aequitas::systems::si::quantities::Length::<f64>::from_base(1.0),
+        );
         for value in filtered {
             assert_abs_diff_eq!(value, 0.0, epsilon = 1.0e-12);
         }
@@ -81,10 +107,17 @@ mod tests {
     #[test]
     fn ramp_filter_into_matches_allocating_path() {
         let projection = [1.0, -2.0, 0.5, 4.0, -1.0, 0.25, 3.0, -0.75];
-        let allocating = ramp_filter_projection(&projection, 0.5);
+        let allocating = ramp_filter_projection(
+            &projection,
+            aequitas::systems::si::quantities::Length::<f64>::from_base(0.5),
+        );
         let mut caller_owned = [0.0; 8];
 
-        ramp_filter_projection_into(&projection, 0.5, &mut caller_owned);
+        ramp_filter_projection_into(
+            &projection,
+            aequitas::systems::si::quantities::Length::<f64>::from_base(0.5),
+            &mut caller_owned,
+        );
 
         for (actual, expected) in caller_owned.iter().zip(allocating.iter()) {
             assert_abs_diff_eq!(actual, expected, epsilon = 1.0e-12);
@@ -93,7 +126,15 @@ mod tests {
 
     #[test]
     fn filtered_backprojection_rejects_shape_mismatch() {
-        let plan = RadonPlan::new(2, 2, vec![0.0], 2, 1.0).expect("plan");
+        let plan = RadonPlan::new(
+            2,
+            2,
+            crate::radians([0.0]),
+            2,
+            aequitas::systems::si::quantities::Length::<f64>::from_base(1.0),
+            aequitas::systems::si::quantities::Length::<f64>::from_base(1.0),
+        )
+        .expect("plan");
         let sinogram = crate::Sinogram::new(Array2::zeros([2, 2]));
         assert_eq!(
             plan.filtered_backprojection(&sinogram).unwrap_err(),
@@ -104,27 +145,75 @@ mod tests {
     #[test]
     fn rejects_invalid_contracts() {
         assert_eq!(
-            RadonPlan::new(0, 2, vec![0.0], 2, 1.0).unwrap_err(),
+            RadonPlan::new(
+                0,
+                2,
+                crate::radians([0.0]),
+                2,
+                aequitas::systems::si::quantities::Length::<f64>::from_base(1.0),
+                aequitas::systems::si::quantities::Length::<f64>::from_base(1.0)
+            )
+            .unwrap_err(),
             RadonError::EmptyRows
         );
         assert_eq!(
-            RadonPlan::new(2, 0, vec![0.0], 2, 1.0).unwrap_err(),
+            RadonPlan::new(
+                2,
+                0,
+                crate::radians([0.0]),
+                2,
+                aequitas::systems::si::quantities::Length::<f64>::from_base(1.0),
+                aequitas::systems::si::quantities::Length::<f64>::from_base(1.0)
+            )
+            .unwrap_err(),
             RadonError::EmptyCols
         );
         assert_eq!(
-            RadonPlan::new(2, 2, vec![], 2, 1.0).unwrap_err(),
+            RadonPlan::new(
+                2,
+                2,
+                crate::radians([]),
+                2,
+                aequitas::systems::si::quantities::Length::<f64>::from_base(1.0),
+                aequitas::systems::si::quantities::Length::<f64>::from_base(1.0)
+            )
+            .unwrap_err(),
             RadonError::EmptyAngles
         );
         assert_eq!(
-            RadonPlan::new(2, 2, vec![f64::NAN], 2, 1.0).unwrap_err(),
+            RadonPlan::new(
+                2,
+                2,
+                crate::radians([f64::NAN]),
+                2,
+                aequitas::systems::si::quantities::Length::<f64>::from_base(1.0),
+                aequitas::systems::si::quantities::Length::<f64>::from_base(1.0)
+            )
+            .unwrap_err(),
             RadonError::InvalidAngle
         );
         assert_eq!(
-            RadonPlan::new(2, 2, vec![0.0], 0, 1.0).unwrap_err(),
+            RadonPlan::new(
+                2,
+                2,
+                crate::radians([0.0]),
+                0,
+                aequitas::systems::si::quantities::Length::<f64>::from_base(1.0),
+                aequitas::systems::si::quantities::Length::<f64>::from_base(1.0)
+            )
+            .unwrap_err(),
             RadonError::EmptyDetectors
         );
         assert_eq!(
-            RadonPlan::new(2, 2, vec![0.0], 2, 0.0).unwrap_err(),
+            RadonPlan::new(
+                2,
+                2,
+                crate::radians([0.0]),
+                2,
+                aequitas::systems::si::quantities::Length::<f64>::from_base(0.0),
+                aequitas::systems::si::quantities::Length::<f64>::from_base(1.0)
+            )
+            .unwrap_err(),
             RadonError::InvalidDetectorSpacing
         );
     }
@@ -135,7 +224,7 @@ mod tests {
             values in prop::collection::vec(-10.0f64..10.0f64, 9)
         ) {
             let image = Array2::from_shape_vec([3, 3], values).expect("shape");
-            let plan = RadonPlan::new(3, 3, vec![0.0], 3, 1.0).expect("plan");
+            let plan = RadonPlan::new(3, 3, crate::radians([0.0]), 3, aequitas::systems::si::quantities::Length::<f64>::from_base(1.0), aequitas::systems::si::quantities::Length::<f64>::from_base(1.0)).expect("plan");
             let sinogram = plan.forward(&image).expect("forward");
             let image_sum: f64 = image.iter().sum();
             let projection_sum: f64 = sinogram.values().iter().sum();

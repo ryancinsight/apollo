@@ -1,6 +1,6 @@
 [package]
 name = "apollo-nufft"
-version = "0.14.0"
+version = "0.15.0"
 rust-version.workspace = true
 edition = "2021"
 license = "MIT"
@@ -21,7 +21,7 @@ mnemosyne-memory = []
 diagnostics = []
 
 [dependencies]
-aequitas.workspace = true
+aequitas = { workspace = true, features = ["serde"] }
 gaia-cartesian.workspace = true
 hephaestus-core = { workspace = true, optional = true }
 hephaestus-wgpu = { workspace = true, optional = true }

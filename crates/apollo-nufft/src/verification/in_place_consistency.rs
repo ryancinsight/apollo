@@ -24,7 +24,11 @@ use eunomia::Complex64;
 #[test]
 
 fn plan_1d_type1_into_matches_type1_allocating() {
-    let domain = UniformDomain1D::new(8, 0.25).expect("domain");
+    let domain = UniformDomain1D::new(
+        8,
+        aequitas::systems::si::quantities::Length::from_base(0.25),
+    )
+    .expect("domain");
 
     // sigma=2, kernel_width=6 ⟹ m = 2*8 = 16, n_out = 8
 
@@ -40,7 +44,7 @@ fn plan_1d_type1_into_matches_type1_allocating() {
 
     // Allocating path.
 
-    let out_alloc = plan.type1(&positions, &values);
+    let out_alloc = plan.type1(crate::metre_displacements(&positions), &values);
 
     assert_eq!(
         out_alloc.size(),
@@ -56,7 +60,12 @@ fn plan_1d_type1_into_matches_type1_allocating() {
 
     let mut output = vec![Complex64::new(0.0, 0.0); domain.n];
 
-    plan.type1_into(&positions, &values, &mut scratch_grid, &mut output);
+    plan.type1_into(
+        crate::metre_displacements(&positions),
+        &values,
+        &mut scratch_grid,
+        &mut output,
+    );
 
     for (k, (a, b)) in out_alloc.iter().zip(output.iter()).enumerate() {
         let err = (a - b).norm();

@@ -39,8 +39,11 @@ fn values(count: usize) -> Vec<Complex32> {
 }
 
 fn plan_1d(n: usize, oversampling: usize, kernel_width: usize) -> NufftWgpuPlan1D {
-    let domain = UniformDomain1D::new(n, std::f64::consts::TAU / n as f64)
-        .expect("invariant: benchmark domain parameters are valid");
+    let domain = UniformDomain1D::new(
+        n,
+        aequitas::systems::si::quantities::Length::from_base(std::f64::consts::TAU / n as f64),
+    )
+    .expect("invariant: benchmark domain parameters are valid");
     NufftWgpuPlan1D::new(domain, oversampling, kernel_width)
 }
 
@@ -67,7 +70,15 @@ fn modes_3d(n: usize) -> Array3<Complex32> {
 
 fn plan_3d(n: usize, oversampling: usize, kernel_width: usize) -> Option<NufftWgpuPlan3D> {
     let spacing = std::f64::consts::TAU / n as f64;
-    let grid = UniformGrid3D::new(n, n, n, spacing, spacing, spacing).ok()?;
+    let grid = UniformGrid3D::new(
+        apollo_nufft::GridShape { x: n, y: n, z: n },
+        apollo_nufft::AxisSpacing {
+            x: aequitas::systems::si::quantities::Length::from_base(spacing),
+            y: aequitas::systems::si::quantities::Length::from_base(spacing),
+            z: aequitas::systems::si::quantities::Length::from_base(spacing),
+        },
+    )
+    .ok()?;
     Some(NufftWgpuPlan3D::new(grid, oversampling, kernel_width))
 }
 

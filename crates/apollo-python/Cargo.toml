@@ -20,6 +20,7 @@ parallel = ["apollo-fft/parallel", "apollo-dctdst/parallel", "apollo-fwht/parall
 mnemosyne-memory = ["apollo-fft/mnemosyne-memory", "apollo-dctdst/mnemosyne-memory", "apollo-fwht/mnemosyne-memory", "apollo-nufft/mnemosyne-memory"]
 
 [dependencies]
+aequitas.workspace = true
 apollo-fft = { path = "../apollo-fft" }
 apollo-nufft = { path = "../apollo-nufft" }
 apollo-dht = { path = "../apollo-dht" }

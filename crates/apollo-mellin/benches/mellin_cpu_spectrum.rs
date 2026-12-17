@@ -8,7 +8,7 @@
 #![allow(missing_docs)]
 
 use apollo_bench::{BenchmarkCase, BenchmarkConfig, BenchmarkMode, BenchmarkSuite};
-use apollo_mellin::{MellinPlan, MellinSpectrum};
+use apollo_mellin::{MellinPlan, MellinSpectrum, ScaleInterval};
 use eunomia::{Complex64, FloatElement};
 use std::hint::black_box;
 use std::time::{Duration, Instant};
@@ -70,11 +70,17 @@ fn main() -> Result<(), apollo_bench::BenchmarkModeError> {
     let mut suite = BenchmarkSuite::new(mode.apply(BenchmarkConfig::regression()));
 
     for len in LENGTHS {
-        let plan = MellinPlan::new(len, SIGNAL_MIN, SIGNAL_MAX)
-            .expect("benchmark Mellin dimensions are valid");
+        let plan = MellinPlan::new(
+            len,
+            ScaleInterval::new(SIGNAL_MIN, SIGNAL_MAX).expect("valid scale interval"),
+        )
+        .expect("benchmark Mellin dimensions are valid");
         let signal = linear_signal(len);
         let warm = plan
-            .forward_spectrum(&signal, SIGNAL_MIN, SIGNAL_MAX)
+            .forward_spectrum(
+                &signal,
+                ScaleInterval::new(SIGNAL_MIN, SIGNAL_MAX).expect("scale"),
+            )
             .expect("benchmark warm Mellin spectrum");
         assert_matches_direct(&warm, len);
 
@@ -82,7 +88,10 @@ fn main() -> Result<(), apollo_bench::BenchmarkModeError> {
             BenchmarkCase::new(GROUP, format!("n_{len}"), "public_forward"),
             || {
                 let spectrum = plan
-                    .forward_spectrum(black_box(&signal), SIGNAL_MIN, SIGNAL_MAX)
+                    .forward_spectrum(
+                        black_box(&signal),
+                        ScaleInterval::new(SIGNAL_MIN, SIGNAL_MAX).expect("scale"),
+                    )
                     .expect("benchmark Mellin spectrum");
                 black_box(spectrum);
             },

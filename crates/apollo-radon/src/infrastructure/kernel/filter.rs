@@ -1,12 +1,14 @@
 //! Projection-domain filters for filtered backprojection.
 
+use crate::domain::geometry::parallel_beam::full_turn_radians;
+use aequitas::systems::si::quantities::Length;
 use apollo_fft::{fft_1d_array, ifft_1d_array};
 use eunomia::Complex64;
 use leto::Array1;
 
 /// Apply the unwindowed ramp filter `|omega|` to one projection.
 #[must_use]
-pub fn ramp_filter_projection(projection: &[f64], detector_spacing: f64) -> Vec<f64> {
+pub fn ramp_filter_projection(projection: &[f64], detector_spacing: Length<f64>) -> Vec<f64> {
     let mut output = vec![0.0; projection.len()];
     ramp_filter_projection_into(projection, detector_spacing, &mut output);
     output
@@ -29,7 +31,11 @@ pub fn ramp_filter_projection(projection: &[f64], detector_spacing: f64) -> Vec<
 /// Using `apollo_fft` as the single source of truth for DFT arithmetic removes the
 /// previously duplicated O(N²) private `forward_dft_real` kernel that was also present
 /// in `apollo-hilbert`. Both crates now share the same authoritative O(N log N) path.
-pub fn ramp_filter_projection_into(projection: &[f64], detector_spacing: f64, output: &mut [f64]) {
+pub fn ramp_filter_projection_into(
+    projection: &[f64],
+    detector_spacing: Length<f64>,
+    output: &mut [f64],
+) {
     assert_eq!(
         projection.len(),
         output.len(),
@@ -55,11 +61,13 @@ pub fn ramp_filter_projection_into(projection: &[f64], detector_spacing: f64, ou
         .for_each(|(dst, src)| *dst = *src);
 }
 
-fn ramp_frequency(k: usize, len: usize, detector_spacing: f64) -> f64 {
+fn ramp_frequency(k: usize, len: usize, detector_spacing: Length<f64>) -> f64 {
     let signed_bin = if k <= len / 2 {
         k as f64
     } else {
         k as f64 - len as f64
     };
-    std::f64::consts::TAU * signed_bin.abs() / (len as f64 * detector_spacing)
+    // `|ω| = τ |k| / (N Δs)`, with τ from aequitas and the historical
+    // left-to-right association `τ * |k| / (N Δs)`.
+    full_turn_radians() * signed_bin.abs() / (len as f64 * detector_spacing.into_base())
 }

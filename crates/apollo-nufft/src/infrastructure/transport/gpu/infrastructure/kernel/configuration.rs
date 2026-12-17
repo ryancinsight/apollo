@@ -52,7 +52,7 @@ impl FastConfiguration1D {
             n,
             oversampled_len,
             kernel_width,
-            length: plan.domain().length(),
+            length: plan.domain().length_base(),
             beta: beta as f32,
             i0_beta: i0_beta as f32,
             deconvolution,
@@ -113,7 +113,7 @@ impl FastConfiguration3D {
         extend_deconvolution(&mut deconvolution, grid.nx, mx, kernel_width, beta, i0_beta);
         extend_deconvolution(&mut deconvolution, grid.ny, my, kernel_width, beta, i0_beta);
         extend_deconvolution(&mut deconvolution, grid.nz, mz, kernel_width, beta, i0_beta);
-        let (lx, ly, lz) = grid.lengths();
+        let (lx, ly, lz) = grid.lengths_base();
         Ok(Self {
             shape: (grid.nx, grid.ny, grid.nz),
             oversampled: (mx, my, mz),
@@ -190,14 +190,26 @@ mod tests {
     #[cfg(target_pointer_width = "64")]
     fn oversized_kernel_width_is_rejected_before_derived_arithmetic() {
         let kernel_width = u32::MAX as usize + 1;
-        let domain = UniformDomain1D::new(8, 0.25).expect("domain");
+        let domain = UniformDomain1D::new(
+            8,
+            aequitas::systems::si::quantities::Length::from_base(0.25),
+        )
+        .expect("domain");
         let one_dimensional = NufftWgpuPlan1D::new(domain, 2, kernel_width);
         assert_kernel_width_error(
             FastConfiguration1D::new(&one_dimensional)
                 .expect_err("oversized 1D kernel width must fail"),
         );
 
-        let grid = UniformGrid3D::new(2, 2, 2, 0.5, 0.5, 0.5).expect("grid");
+        let grid = UniformGrid3D::new(
+            crate::GridShape { x: 2, y: 2, z: 2 },
+            crate::AxisSpacing {
+                x: aequitas::systems::si::quantities::Length::from_base(0.5),
+                y: aequitas::systems::si::quantities::Length::from_base(0.5),
+                z: aequitas::systems::si::quantities::Length::from_base(0.5),
+            },
+        )
+        .expect("grid");
         let three_dimensional = NufftWgpuPlan3D::new(grid, 2, kernel_width);
         assert_kernel_width_error(
             FastConfiguration3D::new(&three_dimensional)

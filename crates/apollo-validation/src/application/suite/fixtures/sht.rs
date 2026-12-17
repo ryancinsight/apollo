@@ -55,7 +55,7 @@ pub(crate) fn sht_inverse_roundtrip_y10_fixture() -> SuiteResult<PublishedFixtur
     let mut sample_arr = leto::Array2::<f64>::zeros([n_lat, n_lon]);
     for lat in 0..n_lat {
         let theta = plan.theta(lat);
-        let val = (3.0_f64 / (4.0 * std::f64::consts::PI)).sqrt() * theta.cos();
+        let val = (3.0_f64 / (4.0 * std::f64::consts::PI)).sqrt() * theta.radians().cos();
         for lon in 0..n_lon {
             sample_arr[[lat, lon]] = val;
             samples_flat.push(val);

@@ -24,7 +24,12 @@ fn fast_type2_3d_matches_cpu_gridded_reference() {
         .map(|(x, y, z)| (*x as f64, *y as f64, *z as f64))
         .collect();
     let expected_modes = modes.mapv(|value| Complex64::new(value.re as f64, value.im as f64));
-    let expected = nufft_type2_3d_fast(&expected_positions, &expected_modes, grid, 6);
+    let expected = nufft_type2_3d_fast(
+        crate::position3_from_metres(&expected_positions),
+        &expected_modes,
+        grid,
+        6,
+    );
 
     let actual = backend
         .execute_fast_type2_3d(&plan, &modes, &positions)
@@ -45,7 +50,15 @@ fn fast_type2_3d_matches_cpu_on_unequal_axes() {
     let Some(backend) = backend() else {
         return;
     };
-    let grid = UniformGrid3D::new(4, 16, 2, 0.5, 0.75, 1.0).expect("grid");
+    let grid = UniformGrid3D::new(
+        crate::GridShape { x: 4, y: 16, z: 2 },
+        crate::AxisSpacing {
+            x: aequitas::systems::si::quantities::Length::from_base(0.5),
+            y: aequitas::systems::si::quantities::Length::from_base(0.75),
+            z: aequitas::systems::si::quantities::Length::from_base(1.0),
+        },
+    )
+    .expect("grid");
     let positions = positions3d();
     let modes = modes3d(grid);
     let expected_positions: Vec<(f64, f64, f64)> = positions
@@ -55,7 +68,12 @@ fn fast_type2_3d_matches_cpu_on_unequal_axes() {
     let expected_modes = modes.mapv(|value| Complex64::new(value.re.into(), value.im.into()));
     for width in [6, 10] {
         let plan = NufftWgpuPlan3D::new(grid, 2, width);
-        let expected = nufft_type2_3d_fast(&expected_positions, &expected_modes, grid, width);
+        let expected = nufft_type2_3d_fast(
+            crate::position3_from_metres(&expected_positions),
+            &expected_modes,
+            grid,
+            width,
+        );
         let actual = backend
             .execute_fast_type2_3d(&plan, &modes, &positions)
             .expect("GPU fast type2 3D");

@@ -230,8 +230,29 @@ pub fn gauss_legendre_nodes_weights(n: usize) -> (Vec<f64>, Vec<f64>) {
 /// # Panics
 ///
 /// Panics if `|m| > l`.
+///
+/// θ and φ are distinct types. Swapping them does not compile:
+///
+/// ```compile_fail
+/// use apollo_sht::infrastructure::kernel::spherical_harmonic::spherical_harmonic;
+/// use apollo_sht::{Azimuth, PolarAngle};
+/// let polar = PolarAngle::from_radians(0.4);
+/// let azimuth = Azimuth::from_radians(1.2);
+/// let _swapped = spherical_harmonic(1, 0, azimuth, polar);
+/// ```
 #[must_use]
-pub fn spherical_harmonic(degree: usize, order: isize, theta: f64, phi: f64) -> Complex64 {
+pub fn spherical_harmonic(
+    degree: usize,
+    order: isize,
+    theta: crate::domain::metadata::direction::PolarAngle,
+    phi: crate::domain::metadata::direction::Azimuth,
+) -> Complex64 {
+    let theta = theta.radians();
+    let phi = phi.radians();
+    spherical_harmonic_radians(degree, order, theta, phi)
+}
+
+fn spherical_harmonic_radians(degree: usize, order: isize, theta: f64, phi: f64) -> Complex64 {
     let abs_order = order.unsigned_abs();
     assert!(abs_order <= degree, "spherical harmonic requires |m| <= l");
 

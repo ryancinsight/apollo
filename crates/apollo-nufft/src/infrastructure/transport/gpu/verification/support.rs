@@ -53,7 +53,15 @@ pub(super) fn assert_invalid_plan(error: NufftWgpuError, expected_message: &'sta
 }
 
 pub(super) fn grid3d() -> UniformGrid3D {
-    UniformGrid3D::new(3, 2, 2, 0.5, 0.75, 1.0).expect("grid")
+    UniformGrid3D::new(
+        crate::GridShape { x: 3, y: 2, z: 2 },
+        crate::AxisSpacing {
+            x: aequitas::systems::si::quantities::Length::from_base(0.5),
+            y: aequitas::systems::si::quantities::Length::from_base(0.75),
+            z: aequitas::systems::si::quantities::Length::from_base(1.0),
+        },
+    )
+    .expect("grid")
 }
 
 pub(super) fn positions3d() -> [(f32, f32, f32); 3] {

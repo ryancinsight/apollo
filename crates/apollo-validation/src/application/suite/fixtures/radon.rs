@@ -39,7 +39,14 @@ pub(crate) fn radon_theta0_column_impulse_projection_fixture() -> SuiteResult<Pu
     //            Natterer (1986) §I.2: discrete projection at θ=0 equals column sums.
     let mut image = Array2::<f64>::zeros([3, 3]);
     image[[0, 0]] = 1.0;
-    let plan = RadonPlan::new(3, 3, vec![0.0], 3, 1.0)?;
+    let plan = RadonPlan::new(
+        3,
+        3,
+        apollo_radon::radians([0.0]),
+        3,
+        aequitas::systems::si::quantities::Length::<f64>::from_base(1.0),
+        aequitas::systems::si::quantities::Length::<f64>::from_base(1.0),
+    )?;
     let sinogram = plan.forward(&image)?;
     let row: Vec<f64> = {
         let v = sinogram.values();
@@ -83,7 +90,14 @@ pub(crate) fn radon_theta0_column_impulse_projection_fixture() -> SuiteResult<Pu
 pub(crate) fn radon_fourier_slice_theorem_theta0_fixture() -> SuiteResult<PublishedFixtureReport> {
     let image = Array2::from_shape_vec([2, 2], vec![1.0_f64, 2.0, 3.0, 4.0])
         .expect("(2,2) shape is valid for 4 elements");
-    let plan = RadonPlan::new(2, 2, vec![0.0_f64], 2, 1.0)?;
+    let plan = RadonPlan::new(
+        2,
+        2,
+        apollo_radon::radians([0.0_f64]),
+        2,
+        aequitas::systems::si::quantities::Length::<f64>::from_base(1.0),
+        aequitas::systems::si::quantities::Length::<f64>::from_base(1.0),
+    )?;
     let sinogram = plan.forward(&image)?;
     let projection = {
         let v = sinogram.values();

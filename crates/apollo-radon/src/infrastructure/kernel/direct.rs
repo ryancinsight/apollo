@@ -62,11 +62,16 @@ pub fn forward_project_into(
         flat,
         ncols,
         |angle_index, row| {
-            let (sin_theta, cos_theta) = geometry.angles()[angle_index].sin_cos();
+            let (sin_theta, cos_theta) = geometry.angles()[angle_index].into_base().sin_cos();
             for r in 0..geometry.rows() {
+                let y = geometry.y(r).into_base();
                 for c in 0..geometry.cols() {
-                    let det_coord = geometry.x(c) * cos_theta + geometry.y(r) * sin_theta;
-                    deposit(geometry.detector_index(det_coord), image[[r, c]], row);
+                    let det_coord = geometry.x(c).into_base() * cos_theta + y * sin_theta;
+                    deposit(
+                        geometry.detector_index_metres(det_coord),
+                        image[[r, c]],
+                        row,
+                    );
                 }
             }
         },
@@ -104,9 +109,9 @@ pub fn adjoint_backproject_into(
             flat,
             ncols,
             |r, row| {
-                let y = geometry.y(r);
+                let y = geometry.y(r).into_base();
                 for (c, value) in row.iter_mut().take(cols).enumerate() {
-                    let x = geometry.x(c);
+                    let x = geometry.x(c).into_base();
                     *value = if directions.len() >= RADON_HERMES_BACKPROJECT_ANGLE_THRESHOLD {
                         backproject_pixel_hermes(x, y, sinogram, geometry, directions)
                     } else {
@@ -123,7 +128,7 @@ fn with_directions<R>(geometry: &ParallelBeamGeometry, run: impl FnOnce(&[[f64; 
         pool.with_scratch(geometry.angle_count() * 2, |storage| {
             let (directions, _) = storage.as_chunks_mut::<2>();
             for (pair, angle) in directions.iter_mut().zip(geometry.angles()) {
-                *pair = angle.sin_cos().into();
+                *pair = angle.into_base().sin_cos().into();
             }
             run(directions)
         })
@@ -142,7 +147,11 @@ fn backproject_pixel_scalar(
         .enumerate()
         .map(|(angle_index, &[sin_theta, cos_theta])| {
             let det_coord = x * cos_theta + y * sin_theta;
-            sample_linear(geometry.detector_index(det_coord), sinogram, angle_index)
+            sample_linear(
+                geometry.detector_index_metres(det_coord),
+                sinogram,
+                angle_index,
+            )
         })
         .sum()
 }
@@ -184,7 +193,7 @@ fn fill_backproject_lanes(
     {
         let det_coord = x * cos_theta + y * sin_theta;
         fill_linear_sample_weight(
-            geometry.detector_index(det_coord),
+            geometry.detector_index_metres(det_coord),
             sinogram,
             angle_index,
             sample_pair,
@@ -262,12 +271,29 @@ mod tests {
     use super::*;
     use eunomia::{assert_abs_diff_eq, FloatElement};
 
+    fn geometry(
+        angles: impl IntoIterator<Item = f64>,
+        detectors: usize,
+        spacing: f64,
+    ) -> ParallelBeamGeometry {
+        use aequitas::systems::si::quantities::Length;
+        ParallelBeamGeometry::new(
+            3,
+            3,
+            crate::radians(angles),
+            detectors,
+            Length::from_base(spacing),
+            Length::from_base(1.0),
+        )
+        .expect("valid geometry")
+    }
+
     #[test]
     fn hermes_backproject_pixel_matches_scalar_formula_at_threshold() {
         let angles = (0..RADON_HERMES_BACKPROJECT_ANGLE_THRESHOLD)
             .map(|index| std::f64::consts::PI * f64::from_count(index) / 511.0)
             .collect::<Vec<_>>();
-        let geometry = ParallelBeamGeometry::new(3, 3, angles, 7, 0.75).expect("valid geometry");
+        let geometry = geometry(angles, 7, 0.75);
         let sinogram = Array2::from_shape_fn(
             [geometry.angle_count(), geometry.detector_count()],
             |[angle, detector]| {
@@ -291,7 +317,7 @@ mod tests {
         let angles = (0..RADON_HERMES_BACKPROJECT_ANGLE_THRESHOLD)
             .map(|index| std::f64::consts::PI * f64::from_count(index) / 511.0)
             .collect::<Vec<_>>();
-        let geometry = ParallelBeamGeometry::new(3, 3, angles, 7, 0.75).expect("valid geometry");
+        let geometry = geometry(angles, 7, 0.75);
         let sinogram = Array2::from_shape_fn(
             [geometry.angle_count(), geometry.detector_count()],
             |[angle, detector]| {
@@ -328,7 +354,7 @@ mod tests {
         let angles = (0..RADON_HERMES_BACKPROJECT_ANGLE_THRESHOLD)
             .map(|index| std::f64::consts::PI * index as f64 / 257.0)
             .collect::<Vec<_>>();
-        let geometry = ParallelBeamGeometry::new(3, 3, angles, 5, 1.0).expect("valid geometry");
+        let geometry = geometry(angles, 5, 1.0);
         let sinogram = Array2::from_shape_fn(
             [geometry.angle_count(), geometry.detector_count()],
             |[angle, detector]| angle as f64 * 0.25 - detector as f64 * 0.5,
@@ -350,10 +376,13 @@ mod tests {
 
         for angle_index in 0..geometry.angle_count() {
             let angle = geometry.angles()[angle_index];
-            let (sin_theta, cos_theta) = angle.sin_cos();
+            let (sin_theta, cos_theta) = angle.into_base().sin_cos();
             let det_coord = 0.25 * cos_theta - 0.75 * sin_theta;
-            let expected =
-                sample_linear(geometry.detector_index(det_coord), &sinogram, angle_index);
+            let expected = sample_linear(
+                geometry.detector_index_metres(det_coord),
+                &sinogram,
+                angle_index,
+            );
             let lane = angle_index * 2;
             let actual = samples[lane] * weights[lane] + samples[lane + 1] * weights[lane + 1];
             assert_abs_diff_eq!(actual, expected, epsilon = 1.0e-12);

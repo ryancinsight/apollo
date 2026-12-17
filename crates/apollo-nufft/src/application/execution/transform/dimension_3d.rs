@@ -38,6 +38,8 @@
     )
 )]
 
+use crate::domain::metadata::base_view::position3_metres;
+use crate::domain::metadata::grid::{radians_per_metre, SamplePosition3D, UniformGrid3D};
 use apollo_fft::{ApolloError, ApolloResult, CpuStorage, FftPlan1D, PrecisionProfile, Shape1D};
 use eunomia::Complex64;
 use leto::{Array3, ArrayView3, ArrayViewMut3};
@@ -88,7 +90,6 @@ pub(crate) fn dimension_3d_scratch_capacities() -> (usize, usize) {
 use crate::application::execution::transform::dimension_1d::{
     write_typed_output, NufftComplexStorage,
 };
-use crate::domain::metadata::grid::UniformGrid3D;
 use crate::infrastructure::kernel::kaiser_bessel::{
     axis_deconv, bucket_count, fft_signed_index, i0, kb_kernel,
 };
@@ -173,7 +174,7 @@ impl BucketIndexed3D for IndexedPosition3D {
 
 #[inline]
 fn index_positions_by_bucket_3d<T, F>(
-    positions: &[(f64, f64, f64)],
+    positions: &[SamplePosition3D],
     grid: UniformGrid3D,
     oversampled_shape: [usize; 3],
     kernel_width: usize,
@@ -183,7 +184,8 @@ where
     T: BucketIndexed3D,
     F: FnMut(usize, f64, f64, f64, usize) -> T,
 {
-    let (lx, ly, lz) = grid.lengths();
+    let positions = position3_metres(positions);
+    let (lx, ly, lz) = grid.lengths_base();
     let bx = bucket_count(oversampled_shape[0], kernel_width);
     let by = bucket_count(oversampled_shape[1], kernel_width);
     let bz = bucket_count(oversampled_shape[2], kernel_width);
@@ -217,7 +219,7 @@ where
 }
 
 fn sort_points_3d(
-    positions: &[(f64, f64, f64)],
+    positions: &[SamplePosition3D],
     values: &[Complex64],
     grid: UniformGrid3D,
     oversampled_shape: [usize; 3],
@@ -239,7 +241,7 @@ fn sort_points_3d(
 }
 
 fn sort_positions_3d(
-    positions: &[(f64, f64, f64)],
+    positions: &[SamplePosition3D],
     grid: UniformGrid3D,
     oversampled_shape: [usize; 3],
     kernel_width: usize,
@@ -378,7 +380,7 @@ impl NufftPlan3D {
 
     /// Run type-1 3D NUFFT.
     #[must_use]
-    pub fn type1(&self, positions: &[(f64, f64, f64)], values: &[Complex64]) -> Array3<Complex64> {
+    pub fn type1(&self, positions: &[SamplePosition3D], values: &[Complex64]) -> Array3<Complex64> {
         let mut grid = Array3::<Complex64>::zeros([self.mx, self.my, self.mz]);
         let mut wx = vec![0.0_f64; 2 * self.w + 1];
         let mut wy = vec![0.0_f64; 2 * self.w + 1];
@@ -400,7 +402,7 @@ impl NufftPlan3D {
     /// Run type-1 3D NUFFT into caller-owned work buffers and output storage.
     pub fn type1_into(
         &self,
-        positions: &[(f64, f64, f64)],
+        positions: &[SamplePosition3D],
         values: &[Complex64],
         scratch_grid: &mut Array3<Complex64>,
         scratch_wx: &mut [f64],
@@ -421,7 +423,7 @@ impl NufftPlan3D {
 
     fn type1_view_into(
         &self,
-        positions: &[(f64, f64, f64)],
+        positions: &[SamplePosition3D],
         values: &[Complex64],
         scratch_grid: &mut ArrayViewMut3<'_, Complex64>,
         scratch_wx: &mut [f64],
@@ -441,7 +443,7 @@ impl NufftPlan3D {
         assert_eq!(scratch_wz.len(), 2 * self.w + 1);
 
         view3_fill(scratch_grid, Complex64::new(0.0, 0.0));
-        let (lx, ly, lz) = self.grid.lengths();
+        let (lx, ly, lz) = self.grid.lengths_base();
         let w = self.w as i64;
         let w_f = self.w as f64;
 
@@ -498,7 +500,7 @@ impl NufftPlan3D {
     /// Run type-1 3D NUFFT for `Complex64`, `Complex32`, or mixed `[F16; 2]` storage.
     pub fn type1_typed_into<T: NufftComplexStorage>(
         &self,
-        positions: &[(f64, f64, f64)],
+        positions: &[SamplePosition3D],
         values: &[T],
         scratch_grid: &mut Array3<Complex64>,
         scratch_wx: &mut [f64],
@@ -653,7 +655,7 @@ impl NufftPlan3D {
     #[must_use]
     pub fn type2(
         &self,
-        positions: &[(f64, f64, f64)],
+        positions: &[SamplePosition3D],
         modes: &Array3<Complex64>,
     ) -> Vec<Complex64> {
         let mut scratch_grid = Array3::<Complex64>::zeros([self.mx, self.my, self.mz]);
@@ -676,7 +678,7 @@ impl NufftPlan3D {
     /// Run type-2 3D NUFFT into caller-owned work buffers and output storage.
     pub fn type2_into(
         &self,
-        positions: &[(f64, f64, f64)],
+        positions: &[SamplePosition3D],
         modes: &Array3<Complex64>,
         scratch_grid: &mut Array3<Complex64>,
         scratch_wx: &mut [f64],
@@ -697,7 +699,7 @@ impl NufftPlan3D {
 
     fn type2_view_into(
         &self,
-        positions: &[(f64, f64, f64)],
+        positions: &[SamplePosition3D],
         modes: ArrayView3<'_, Complex64>,
         scratch_grid: &mut ArrayViewMut3<'_, Complex64>,
         scratch_wx: &mut [f64],
@@ -761,7 +763,7 @@ impl NufftPlan3D {
         self.ifft_z_pass(scratch_grid);
 
         // 3. Interpolate at each non-uniform point using KB kernel
-        let (lx, ly, lz) = self.grid.lengths();
+        let (lx, ly, lz) = self.grid.lengths_base();
         let w = self.w as i64;
         let w_f = self.w as f64;
 
@@ -814,7 +816,7 @@ impl NufftPlan3D {
     /// Run type-2 3D NUFFT for `Complex64`, `Complex32`, or mixed `[F16; 2]` storage.
     pub fn type2_typed_into<T: NufftComplexStorage>(
         &self,
-        positions: &[(f64, f64, f64)],
+        positions: &[SamplePosition3D],
         modes: &Array3<T>,
         output: &mut [T],
         profile: PrecisionProfile,
@@ -985,7 +987,7 @@ impl NufftPlan3D {
 /// Exact direct 3D type-1 NUFFT.
 #[must_use]
 pub fn nufft_type1_3d(
-    positions: &[(f64, f64, f64)],
+    positions: &[SamplePosition3D],
     values: &[Complex64],
     grid: UniformGrid3D,
 ) -> Array3<Complex64> {
@@ -994,10 +996,11 @@ pub fn nufft_type1_3d(
         values.len(),
         "positions/value length mismatch"
     );
-    let (lx, ly, lz) = grid.lengths();
-    let two_pi_lx = 2.0 * PI / lx;
-    let two_pi_ly = 2.0 * PI / ly;
-    let two_pi_lz = 2.0 * PI / lz;
+    let positions = position3_metres(positions);
+    let (lx, ly, lz) = grid.lengths_base();
+    let two_pi_lx = radians_per_metre(lx);
+    let two_pi_ly = radians_per_metre(ly);
+    let two_pi_lz = radians_per_metre(lz);
 
     Array3::from_shape_fn([grid.nx, grid.ny, grid.nz], |[kx, ky, kz]| {
         let kx_signed = fft_signed_index(kx, grid.nx);
@@ -1018,7 +1021,7 @@ pub fn nufft_type1_3d(
 /// Exact direct 3D type-2 NUFFT.
 #[must_use]
 pub fn nufft_type2_3d(
-    positions: &[(f64, f64, f64)],
+    positions: &[SamplePosition3D],
     modes: &Array3<Complex64>,
     grid: UniformGrid3D,
 ) -> Vec<Complex64> {
@@ -1027,10 +1030,11 @@ pub fn nufft_type2_3d(
         [grid.nx, grid.ny, grid.nz],
         "modes shape must match grid dimensions"
     );
-    let (lx, ly, lz) = grid.lengths();
-    let two_pi_lx = 2.0 * PI / lx;
-    let two_pi_ly = 2.0 * PI / ly;
-    let two_pi_lz = 2.0 * PI / lz;
+    let positions = position3_metres(positions);
+    let (lx, ly, lz) = grid.lengths_base();
+    let two_pi_lx = radians_per_metre(lx);
+    let two_pi_ly = radians_per_metre(ly);
+    let two_pi_lz = radians_per_metre(lz);
 
     positions
         .iter()
@@ -1054,7 +1058,7 @@ pub fn nufft_type2_3d(
 /// Fast 3D type-1 NUFFT convenience wrapper.
 #[must_use]
 pub fn nufft_type1_3d_fast(
-    positions: &[(f64, f64, f64)],
+    positions: &[SamplePosition3D],
     values: &[Complex64],
     grid: UniformGrid3D,
     kernel_width: usize,
@@ -1069,7 +1073,7 @@ pub fn nufft_type1_3d_fast(
 /// a separable inverse Apollo FFT on each axis.
 #[must_use]
 pub fn nufft_type2_3d_fast(
-    positions: &[(f64, f64, f64)],
+    positions: &[SamplePosition3D],
     modes: &Array3<Complex64>,
     grid: UniformGrid3D,
     kernel_width: usize,
@@ -1088,7 +1092,15 @@ mod tests {
         use apollo_fft::PrecisionProfile;
         use eunomia::Complex32;
         use leto::Array3;
-        let grid = UniformGrid3D::new(4, 4, 4, 0.1, 0.1, 0.1).unwrap();
+        let grid = UniformGrid3D::new(
+            crate::GridShape { x: 4, y: 4, z: 4 },
+            crate::AxisSpacing {
+                x: aequitas::systems::si::quantities::Length::from_base(0.1),
+                y: aequitas::systems::si::quantities::Length::from_base(0.1),
+                z: aequitas::systems::si::quantities::Length::from_base(0.1),
+            },
+        )
+        .unwrap();
         let plan = NufftPlan3D::new(grid, DEFAULT_NUFFT_OVERSAMPLING, DEFAULT_NUFFT_KERNEL_WIDTH);
         let positions = vec![(0.0, 0.0, 0.0), (0.1, 0.2, 0.3), (0.25, 0.15, 0.05)];
         let values = vec![
@@ -1102,7 +1114,7 @@ mod tests {
         let mut scratch_wz = vec![0.0_f64; 2 * plan.w + 1];
         let mut first = Array3::<Complex32>::zeros([4, 4, 4]);
         plan.type1_typed_into(
-            &positions,
+            crate::position3_from_metres(&positions),
             &values,
             &mut scratch_grid,
             &mut scratch_wx,
@@ -1124,7 +1136,7 @@ mod tests {
         );
         let mut second = Array3::<Complex32>::zeros([4, 4, 4]);
         plan.type1_typed_into(
-            &positions,
+            crate::position3_from_metres(&positions),
             &values,
             &mut scratch_grid,
             &mut scratch_wx,
@@ -1149,14 +1161,22 @@ mod tests {
     /// With values [1.0, 0.5-0.25i, -0.2+0.75i]: sum = 1.3 + 0.5i
     #[test]
     fn type1_3d_dc_mode_equals_sum_of_values() {
-        let grid = UniformGrid3D::new(4, 4, 4, 0.1, 0.1, 0.1).unwrap();
+        let grid = UniformGrid3D::new(
+            crate::GridShape { x: 4, y: 4, z: 4 },
+            crate::AxisSpacing {
+                x: aequitas::systems::si::quantities::Length::from_base(0.1),
+                y: aequitas::systems::si::quantities::Length::from_base(0.1),
+                z: aequitas::systems::si::quantities::Length::from_base(0.1),
+            },
+        )
+        .unwrap();
         let positions = vec![(0.0, 0.0, 0.0), (0.1, 0.2, 0.3), (0.25, 0.15, 0.05)];
         let values = vec![
             Complex64::new(1.0, 0.0),
             Complex64::new(0.5, -0.25),
             Complex64::new(-0.2, 0.75),
         ];
-        let output = nufft_type1_3d(&positions, &values, grid);
+        let output = nufft_type1_3d(crate::position3_from_metres(&positions), &values, grid);
         assert_eq!(output.shape(), [4, 4, 4]);
         // DC mode: sum of all sample values (analytical)
         let expected_dc = Complex64::new(1.3, 0.5);
@@ -1177,14 +1197,26 @@ mod tests {
     /// g(0,0,0) = sum_{kx,ky,kz} f_{kx,ky,kz} because every phase is exp(0).
     #[test]
     fn type2_3d_origin_equals_sum_of_modes() {
-        let grid = UniformGrid3D::new(3, 2, 2, 0.5, 0.75, 1.0).unwrap();
+        let grid = UniformGrid3D::new(
+            crate::GridShape { x: 3, y: 2, z: 2 },
+            crate::AxisSpacing {
+                x: aequitas::systems::si::quantities::Length::from_base(0.5),
+                y: aequitas::systems::si::quantities::Length::from_base(0.75),
+                z: aequitas::systems::si::quantities::Length::from_base(1.0),
+            },
+        )
+        .unwrap();
         let modes = Array3::from_shape_fn([grid.nx, grid.ny, grid.nz], |[kx, ky, kz]| {
             Complex64::new(
                 0.25 + 0.1 * kx as f64 - 0.05 * ky as f64 + 0.03 * kz as f64,
                 -0.4 + 0.07 * kx as f64 + 0.11 * ky as f64 - 0.02 * kz as f64,
             )
         });
-        let output = nufft_type2_3d(&[(0.0, 0.0, 0.0)][..], &modes, grid);
+        let output = nufft_type2_3d(
+            crate::position3_from_metres(&[(0.0, 0.0, 0.0)][..]),
+            &modes,
+            grid,
+        );
         let expected: Complex64 = modes.iter().copied().sum();
         assert_eq!(output.len(), 1);
         let err = (output[0] - expected).norm();
@@ -1197,15 +1229,28 @@ mod tests {
 
     #[test]
     fn fast_3d_tracks_exact() {
-        let grid = UniformGrid3D::new(4, 4, 4, 0.1, 0.1, 0.1).unwrap();
+        let grid = UniformGrid3D::new(
+            crate::GridShape { x: 4, y: 4, z: 4 },
+            crate::AxisSpacing {
+                x: aequitas::systems::si::quantities::Length::from_base(0.1),
+                y: aequitas::systems::si::quantities::Length::from_base(0.1),
+                z: aequitas::systems::si::quantities::Length::from_base(0.1),
+            },
+        )
+        .unwrap();
         let positions = vec![(0.0, 0.0, 0.0), (0.1, 0.2, 0.3), (0.25, 0.15, 0.05)];
         let values = vec![
             Complex64::new(1.0, 0.0),
             Complex64::new(0.5, -0.25),
             Complex64::new(-0.2, 0.75),
         ];
-        let exact = nufft_type1_3d(&positions, &values, grid);
-        let fast = nufft_type1_3d_fast(&positions, &values, grid, DEFAULT_NUFFT_KERNEL_WIDTH);
+        let exact = nufft_type1_3d(crate::position3_from_metres(&positions), &values, grid);
+        let fast = nufft_type1_3d_fast(
+            crate::position3_from_metres(&positions),
+            &values,
+            grid,
+            DEFAULT_NUFFT_KERNEL_WIDTH,
+        );
         let scale = exact.iter().map(|value| value.norm()).fold(1.0, f64::max);
         let max_err = exact
             .iter()
@@ -1217,7 +1262,15 @@ mod tests {
 
     #[test]
     fn typed_3d_paths_support_complex32_storage() {
-        let grid = UniformGrid3D::new(4, 4, 4, 0.1, 0.1, 0.1).unwrap();
+        let grid = UniformGrid3D::new(
+            crate::GridShape { x: 4, y: 4, z: 4 },
+            crate::AxisSpacing {
+                x: aequitas::systems::si::quantities::Length::from_base(0.1),
+                y: aequitas::systems::si::quantities::Length::from_base(0.1),
+                z: aequitas::systems::si::quantities::Length::from_base(0.1),
+            },
+        )
+        .unwrap();
         let plan = NufftPlan3D::new(grid, DEFAULT_NUFFT_OVERSAMPLING, DEFAULT_NUFFT_KERNEL_WIDTH);
         let positions = vec![(0.0, 0.0, 0.0), (0.1, 0.2, 0.3), (0.25, 0.15, 0.05)];
         let values64 = [
@@ -1231,7 +1284,7 @@ mod tests {
             .collect();
         let represented32: Vec<Complex64> =
             values32.iter().copied().map(CpuStorage::to_cpu).collect();
-        let expected = plan.type1(&positions, &represented32);
+        let expected = plan.type1(crate::position3_from_metres(&positions), &represented32);
 
         let mut scratch_grid = Array3::<Complex64>::zeros([plan.mx, plan.my, plan.mz]);
         let mut wx = vec![0.0_f64; 2 * plan.w + 1];
@@ -1239,7 +1292,7 @@ mod tests {
         let mut wz = vec![0.0_f64; 2 * plan.w + 1];
         let mut output = Array3::<eunomia::Complex32>::zeros([grid.nx, grid.ny, grid.nz]);
         plan.type1_typed_into(
-            &positions,
+            crate::position3_from_metres(&positions),
             &values32,
             &mut scratch_grid,
             &mut wx,
@@ -1256,13 +1309,13 @@ mod tests {
 
         let mut type2_output = vec![eunomia::Complex32::new(0.0, 0.0); positions.len()];
         plan.type2_typed_into(
-            &positions,
+            crate::position3_from_metres(&positions),
             &output,
             &mut type2_output,
             PrecisionProfile::LOW_PRECISION_F32,
         )
         .expect("typed 3d type2");
-        let expected_type2 = plan.type2(&positions, &expected);
+        let expected_type2 = plan.type2(crate::position3_from_metres(&positions), &expected);
         for (actual, expected) in type2_output.iter().zip(expected_type2.iter()) {
             assert!((f64::from(actual.re) - expected.re).abs() < 1.0e-3);
             assert!((f64::from(actual.im) - expected.im).abs() < 1.0e-3);
@@ -1271,7 +1324,15 @@ mod tests {
 
     #[test]
     fn typed_3d_paths_reject_profile_mismatch() {
-        let grid = UniformGrid3D::new(2, 2, 2, 0.25, 0.25, 0.25).unwrap();
+        let grid = UniformGrid3D::new(
+            crate::GridShape { x: 2, y: 2, z: 2 },
+            crate::AxisSpacing {
+                x: aequitas::systems::si::quantities::Length::from_base(0.25),
+                y: aequitas::systems::si::quantities::Length::from_base(0.25),
+                z: aequitas::systems::si::quantities::Length::from_base(0.25),
+            },
+        )
+        .unwrap();
         let plan = NufftPlan3D::new(grid, DEFAULT_NUFFT_OVERSAMPLING, DEFAULT_NUFFT_KERNEL_WIDTH);
         let positions = vec![(0.0, 0.0, 0.0)];
         let values = vec![eunomia::Complex32::new(1.0, 0.0)];
@@ -1282,7 +1343,7 @@ mod tests {
         let mut output = Array3::<eunomia::Complex32>::zeros([grid.nx, grid.ny, grid.nz]);
         let err = plan
             .type1_typed_into(
-                &positions,
+                crate::position3_from_metres(&positions),
                 &values,
                 &mut scratch_grid,
                 &mut wx,
@@ -1300,7 +1361,15 @@ mod tests {
 
     #[test]
     fn plan_3d_type2_into_matches_type2_allocating() {
-        let grid = UniformGrid3D::new(4, 4, 4, 0.1, 0.1, 0.1).unwrap();
+        let grid = UniformGrid3D::new(
+            crate::GridShape { x: 4, y: 4, z: 4 },
+            crate::AxisSpacing {
+                x: aequitas::systems::si::quantities::Length::from_base(0.1),
+                y: aequitas::systems::si::quantities::Length::from_base(0.1),
+                z: aequitas::systems::si::quantities::Length::from_base(0.1),
+            },
+        )
+        .unwrap();
         let plan = NufftPlan3D::new(grid, DEFAULT_NUFFT_OVERSAMPLING, DEFAULT_NUFFT_KERNEL_WIDTH);
         let modes = Array3::from_shape_fn([4, 4, 4], |[kx, ky, kz]| {
             Complex64::new(
@@ -1313,14 +1382,14 @@ mod tests {
             (0.05, 0.06, 0.07),
             (0.025, 0.015, 0.005),
         ];
-        let expected = plan.type2(&positions, &modes);
+        let expected = plan.type2(crate::position3_from_metres(&positions), &modes);
         let mut scratch_grid = Array3::<Complex64>::zeros([plan.mx, plan.my, plan.mz]);
         let mut wx = vec![0.0; 2 * plan.w + 1];
         let mut wy = vec![0.0; 2 * plan.w + 1];
         let mut wz = vec![0.0; 2 * plan.w + 1];
         let mut output = vec![Complex64::new(0.0, 0.0); positions.len()];
         plan.type2_into(
-            &positions,
+            crate::position3_from_metres(&positions),
             &modes,
             &mut scratch_grid,
             &mut wx,
@@ -1353,21 +1422,34 @@ mod tests {
             (0.19, 0.83, 0.07),
         ];
         for (nx, ny, nz) in [(4, 4, 4), (4, 16, 2), (8, 4, 2)] {
-            let grid = UniformGrid3D::new(nx, ny, nz, 0.1, 0.1, 0.1).unwrap();
+            let grid = UniformGrid3D::new(
+                crate::GridShape {
+                    x: nx,
+                    y: ny,
+                    z: nz,
+                },
+                crate::AxisSpacing {
+                    x: aequitas::systems::si::quantities::Length::from_base(0.1),
+                    y: aequitas::systems::si::quantities::Length::from_base(0.1),
+                    z: aequitas::systems::si::quantities::Length::from_base(0.1),
+                },
+            )
+            .unwrap();
             let modes = Array3::from_shape_fn([nx, ny, nz], |[kx, ky, kz]| {
                 Complex64::new(
                     0.25 + 0.1 * kx as f64 - 0.05 * ky as f64 + 0.03 * kz as f64,
                     -0.4 + 0.07 * kx as f64 + 0.11 * ky as f64 - 0.02 * kz as f64,
                 )
             });
-            let direct = nufft_type2_3d(&positions, &modes, grid);
+            let direct = nufft_type2_3d(crate::position3_from_metres(&positions), &modes, grid);
             let norm: f64 = direct
                 .iter()
                 .map(|value| value.norm_sqr())
                 .sum::<f64>()
                 .sqrt();
             for (sigma, width) in [(2, 6), (2, 10), (4, 6)] {
-                let fast = NufftPlan3D::new(grid, sigma, width).type2(&positions, &modes);
+                let fast = NufftPlan3D::new(grid, sigma, width)
+                    .type2(crate::position3_from_metres(&positions), &modes);
                 let error: f64 = fast
                     .iter()
                     .zip(direct.iter())

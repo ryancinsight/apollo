@@ -2,8 +2,10 @@
 
 use super::bucket::{sort_points_1d, sort_positions_1d};
 use super::{array1_from_vec, array1_value, write_typed_output, NufftComplexStorage};
+use crate::domain::metadata::base_view::{metre_displacements, metre_values};
 use crate::domain::metadata::grid::UniformDomain1D;
 use crate::infrastructure::kernel::kaiser_bessel::{fft_signed_index, i0, kb_kernel, kb_kernel_ft};
+use aequitas::systems::si::quantities::Length;
 use apollo_fft::{ApolloError, ApolloResult, CpuStorage, FftPlan1D, PrecisionProfile, Shape1D};
 use eunomia::Complex64;
 use leto::Array1;
@@ -80,7 +82,7 @@ impl NufftPlan1D {
 
     /// Run type-1 NUFFT, non-uniform samples to uniform Fourier bins.
     #[must_use]
-    pub fn type1(&self, positions: &[f64], values: &[Complex64]) -> Array1<Complex64> {
+    pub fn type1(&self, positions: &[Length<f64>], values: &[Complex64]) -> Array1<Complex64> {
         let mut grid = vec![Complex64::new(0.0, 0.0); self.m];
         let mut output = vec![Complex64::new(0.0, 0.0); self.n_out];
         self.type1_into(positions, values, &mut grid, &mut output);
@@ -91,6 +93,9 @@ impl NufftPlan1D {
     ///
     /// Contiguous Leto views are borrowed directly; strided views are copied once
     /// into logical order before reusing the canonical slice NUFFT kernel.
+    ///
+    /// Position samples are metres, the base unit of [`Length`].
+    /// TODO(aequitas#212): an affine position type would replace that displacement.
     pub fn type1_leto(
         &self,
         positions: leto::ArrayView1<'_, f64>,
@@ -104,7 +109,7 @@ impl NufftPlan1D {
                 actual: values.len().to_string(),
             });
         }
-        let output = self.type1(positions.as_ref(), values.as_ref());
+        let output = self.type1(metre_displacements(positions.as_ref()), values.as_ref());
         apollo_leto_interop::try_array1_from_slice(
             output.as_slice().expect("NUFFT output must be contiguous"),
         )
@@ -120,11 +125,12 @@ impl NufftPlan1D {
     /// Run type-1 NUFFT mapping strictly inside zero-allocation bounding limits.
     pub fn type1_into(
         &self,
-        positions: &[f64],
+        positions: &[Length<f64>],
         values: &[Complex64],
         scratch_grid: &mut [Complex64],
         output: &mut [Complex64],
     ) {
+        let positions = metre_values(positions);
         assert_eq!(
             positions.len(),
             values.len(),
@@ -139,7 +145,7 @@ impl NufftPlan1D {
         let sorted_points = sort_points_1d(positions, values, self.domain, self.m, self.w);
 
         for point in sorted_points {
-            let t = self.m as f64 * point.x / self.domain.length();
+            let t = self.m as f64 * point.x / self.domain.length_base();
             let m0 = t.round() as i64;
             let d = t - m0 as f64;
             for p in -w..=w {
@@ -163,7 +169,11 @@ impl NufftPlan1D {
 
     /// Run type-2 NUFFT, interpolating a uniform Fourier grid at non-uniform positions.
     #[must_use]
-    pub fn type2(&self, fourier_coeffs: &Array1<Complex64>, positions: &[f64]) -> Vec<Complex64> {
+    pub fn type2(
+        &self,
+        fourier_coeffs: &Array1<Complex64>,
+        positions: &[Length<f64>],
+    ) -> Vec<Complex64> {
         let mut spread = vec![Complex64::new(0.0, 0.0); self.m];
         let mut output = vec![Complex64::new(0.0, 0.0); positions.len()];
         let fourier_coeffs = apollo_leto_interop::view_cow(&fourier_coeffs.view());
@@ -189,7 +199,7 @@ impl NufftPlan1D {
         let mut output = vec![Complex64::new(0.0, 0.0); positions.len()];
         self.type2_into(
             fourier_coeffs.as_ref(),
-            positions.as_ref(),
+            metre_displacements(positions.as_ref()),
             &mut spread,
             &mut output,
         );
@@ -206,10 +216,11 @@ impl NufftPlan1D {
     pub fn type2_into(
         &self,
         fourier_coeffs: &[Complex64],
-        positions: &[f64],
+        positions: &[Length<f64>],
         scratch_spread: &mut [Complex64],
         output: &mut [Complex64],
     ) {
+        let positions = metre_values(positions);
         assert_eq!(
             fourier_coeffs.len(),
             self.n_out,
@@ -239,7 +250,7 @@ impl NufftPlan1D {
         let sorted_points = sort_positions_1d(positions, self.domain, self.m, self.w);
 
         for (original_index, x_mod, _) in sorted_points {
-            let t = self.m as f64 * x_mod / self.domain.length();
+            let t = self.m as f64 * x_mod / self.domain.length_base();
             let m0 = t.round() as i64;
             let d = t - m0 as f64;
 
@@ -262,7 +273,7 @@ impl NufftPlan1D {
     /// into that path and quantizes once into caller-owned output storage.
     pub fn type1_typed_into<T: NufftComplexStorage>(
         &self,
-        positions: &[f64],
+        positions: &[Length<f64>],
         values: &[T],
         scratch_grid: &mut [Complex64],
         output: &mut [T],
@@ -317,7 +328,7 @@ impl NufftPlan1D {
         let mut scratch = vec![Complex64::new(0.0, 0.0); self.m];
         let mut output = vec![T::from_cpu(Complex64::new(0.0, 0.0)); self.n_out];
         self.type1_typed_into(
-            positions.as_ref(),
+            metre_displacements(positions.as_ref()),
             values.as_ref(),
             &mut scratch,
             &mut output,
@@ -336,7 +347,7 @@ impl NufftPlan1D {
     pub fn type2_typed_into<T: NufftComplexStorage>(
         &self,
         fourier_coeffs: &[T],
-        positions: &[f64],
+        positions: &[Length<f64>],
         scratch_spread: &mut [Complex64],
         output: &mut [T],
         profile: PrecisionProfile,
@@ -398,7 +409,7 @@ impl NufftPlan1D {
         let mut output = vec![T::from_cpu(Complex64::new(0.0, 0.0)); positions.len()];
         self.type2_typed_into(
             fourier_coeffs.as_ref(),
-            positions.as_ref(),
+            metre_displacements(positions.as_ref()),
             &mut scratch,
             &mut output,
             profile,

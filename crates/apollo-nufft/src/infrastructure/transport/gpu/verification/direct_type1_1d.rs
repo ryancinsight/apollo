@@ -13,7 +13,11 @@ fn type1_matches_cpu_exact_reference() {
     let Some(backend) = backend() else {
         return;
     };
-    let domain = UniformDomain1D::new(8, 0.25).expect("domain");
+    let domain = UniformDomain1D::new(
+        8,
+        aequitas::systems::si::quantities::Length::from_base(0.25),
+    )
+    .expect("domain");
     let plan = NufftWgpuPlan1D::new(domain, 2, 6);
     let positions = [0.0_f32, 0.25, 0.7, 1.15];
     let values = [
@@ -30,7 +34,11 @@ fn type1_matches_cpu_exact_reference() {
         .iter()
         .map(|value| Complex64::new(value.re as f64, value.im as f64))
         .collect::<Vec<_>>();
-    let expected = nufft_type1_1d(&expected_positions, &expected_values, domain);
+    let expected = nufft_type1_1d(
+        crate::metre_displacements(&expected_positions),
+        &expected_values,
+        domain,
+    );
     let actual = backend
         .execute_type1_1d(&plan, &positions, &values)
         .expect("GPU type1 1D");
@@ -46,7 +54,11 @@ fn type1_leto_matches_slice_path() {
     let Some(backend) = backend() else {
         return;
     };
-    let domain = UniformDomain1D::new(8, 0.25).expect("domain");
+    let domain = UniformDomain1D::new(
+        8,
+        aequitas::systems::si::quantities::Length::from_base(0.25),
+    )
+    .expect("domain");
     let plan = NufftWgpuPlan1D::new(domain, 2, 6);
     let positions = vec![0.0_f32, 0.25, 0.7, 1.15];
     let values = vec![
@@ -75,7 +87,11 @@ fn type1_typed_storage_matches_represented_input() {
     let Some(backend) = backend() else {
         return;
     };
-    let domain = UniformDomain1D::new(8, 0.25).expect("domain");
+    let domain = UniformDomain1D::new(
+        8,
+        aequitas::systems::si::quantities::Length::from_base(0.25),
+    )
+    .expect("domain");
     let plan = NufftWgpuPlan1D::new(domain, 2, 6);
     let positions = [0.0_f32, 0.25, 0.7, 1.15];
     let values = [

@@ -3,7 +3,7 @@
 use super::super::SuiteResult;
 use super::builders::{published_real_fixture, published_real_fixture_with_threshold};
 use crate::domain::report::PublishedFixtureReport;
-use apollo_wavelet::{ContinuousWavelet, CwtPlan, DiscreteWavelet, DwtPlan};
+use apollo_wavelet::{ContinuousWavelet, CwtPlan, DiscreteWavelet, DwtPlan, WaveletScale};
 
 /// Haar DWT one-level detail coefficients for [1, −1, 0, 0].
 ///
@@ -176,7 +176,11 @@ pub(crate) fn wavelet_daubechies4_inverse_perfect_reconstruction_fixture(
 pub(crate) fn cwt_ricker_impulse_peak_value_fixture() -> SuiteResult<PublishedFixtureReport> {
     // Impulse at sample 3 in a 7-sample signal.
     let signal = [0.0_f64, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0];
-    let plan = CwtPlan::new(7, vec![1.0], ContinuousWavelet::Ricker)?;
+    let plan = CwtPlan::new(
+        7,
+        vec![WaveletScale::samples(1.0)?],
+        ContinuousWavelet::Ricker,
+    )?;
     let coeffs = plan.transform(&signal)?;
     let actual = [
         coeffs.values()[[0, 2]], // W(1, 2) = ψ(1) = 0 exactly
@@ -215,7 +219,11 @@ pub(crate) fn cwt_ricker_impulse_peak_value_fixture() -> SuiteResult<PublishedFi
 ///            Grossmann & Morlet (1984), SIAM J. Math. Anal. 15(4):723–736, eq.(1.3).
 pub(crate) fn cwt_ricker_scale_normalization_fixture() -> SuiteResult<PublishedFixtureReport> {
     let signal = [0.0_f64, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0];
-    let plan = CwtPlan::new(7, vec![2.0], ContinuousWavelet::Ricker)?;
+    let plan = CwtPlan::new(
+        7,
+        vec![WaveletScale::samples(2.0)?],
+        ContinuousWavelet::Ricker,
+    )?;
     let coeffs = plan.transform(&signal)?;
     let actual = [coeffs.values()[[0, 3]]]; // W(2, 3) = ψ(0)/√2
     let psi0_over_sqrt2 =

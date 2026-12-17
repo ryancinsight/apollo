@@ -18,7 +18,7 @@ pub enum RadonError {
     #[error("angle list must be non-empty")]
     EmptyAngles,
     /// Angle is non-finite.
-    #[error("angles must be finite radians")]
+    #[error("angles must be finite")]
     InvalidAngle,
     /// Detector count is zero.
     #[error("detector count must be > 0")]
@@ -26,6 +26,9 @@ pub enum RadonError {
     /// Detector spacing is non-finite or non-positive.
     #[error("detector spacing must be finite and > 0")]
     InvalidDetectorSpacing,
+    /// Pixel size is non-finite or non-positive.
+    #[error("pixel size must be finite and > 0")]
+    InvalidPixelSize,
     /// Image shape does not match the plan.
     #[error("image shape does not match the plan")]
     ImageShapeMismatch,

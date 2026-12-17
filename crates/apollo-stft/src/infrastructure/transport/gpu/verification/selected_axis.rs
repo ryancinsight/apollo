@@ -17,7 +17,10 @@ fn selected_axis_forward_matches_every_direct_dft_bin() {
                 (0.37 * x).sin() + 0.25 * (0.11 * x * x).cos() - 0.03 * x
             })
             .collect::<Vec<_>>();
-        let plan = StftWgpuPlan::new(FramePlan::new(frame_len, hop_len));
+        let plan = StftWgpuPlan::new(FramePlan::new(
+            crate::FrameLength::new(frame_len).expect("frame"),
+            crate::HopLength::new(hop_len).expect("hop"),
+        ));
         let actual = backend
             .execute_forward(&plan, &signal)
             .expect("selected-axis forward");
@@ -54,7 +57,10 @@ fn selected_axis_inverse_matches_direct_dft_and_normalization() {
     for (frame_len, hop_len, signal_len) in [(8, 4, 17), (6, 3, 14)] {
         let frames = frame_count(signal_len, hop_len);
         let input = spectrum(frames, frame_len, 2);
-        let plan = StftWgpuPlan::new(FramePlan::new(frame_len, hop_len));
+        let plan = StftWgpuPlan::new(FramePlan::new(
+            crate::FrameLength::new(frame_len).expect("frame"),
+            crate::HopLength::new(hop_len).expect("hop"),
+        ));
         let actual = backend
             .execute_inverse(&plan, &input, signal_len)
             .expect("selected-axis inverse");
