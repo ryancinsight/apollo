@@ -1,6 +1,15 @@
 use super::*;
 use crate::infrastructure::kernel::spherical_harmonic::gauss_legendre_nodes_weights;
+use crate::{Azimuth, PolarAngle};
 use eunomia::assert_abs_diff_eq;
+
+fn polar(theta: f64) -> PolarAngle {
+    PolarAngle::from_radians(theta)
+}
+
+fn azimuth(phi: f64) -> Azimuth {
+    Azimuth::from_radians(phi)
+}
 
 fn assert_low_degree_roundoff(actual: f64, expected: f64) {
     // These degree <= 6 checks execute fewer than 64 recurrence/arithmetic
@@ -19,32 +28,33 @@ fn analytical_low_order_values_match() {
         (std::f64::consts::PI, 1.0),
     ] {
         assert_low_degree_roundoff(
-            real_spherical_harmonic(0, 0, theta, phi).expect("valid harmonic"),
+            real_spherical_harmonic(0, 0, polar(theta), azimuth(phi)).expect("valid harmonic"),
             r00,
         );
     }
 
     let polar_r20 = 0.5 * (5.0 / std::f64::consts::PI).sqrt();
     assert_low_degree_roundoff(
-        real_spherical_harmonic(2, 0, 0.0, 0.0).expect("valid harmonic"),
+        real_spherical_harmonic(2, 0, polar(0.0), azimuth(0.0)).expect("valid harmonic"),
         polar_r20,
     );
     let equatorial_r20 = -0.25 * (5.0 / std::f64::consts::PI).sqrt();
     assert_low_degree_roundoff(
-        real_spherical_harmonic(2, 0, std::f64::consts::FRAC_PI_2, 0.0).expect("valid harmonic"),
+        real_spherical_harmonic(2, 0, polar(std::f64::consts::FRAC_PI_2), azimuth(0.0))
+            .expect("valid harmonic"),
         equatorial_r20,
     );
 }
 
 #[test]
 fn real_components_match_complex_basis() {
-    let harmonic = spherical_harmonic(2, 2, 0.7, 1.2);
+    let harmonic = spherical_harmonic(2, 2, polar(0.7), azimuth(1.2));
     assert_eq!(
-        real_spherical_harmonic(2, 2, 0.7, 1.2).expect("valid harmonic"),
+        real_spherical_harmonic(2, 2, polar(0.7), azimuth(1.2)).expect("valid harmonic"),
         std::f64::consts::SQRT_2 * harmonic.re,
     );
     assert_eq!(
-        real_spherical_harmonic(2, -2, 0.7, 1.2).expect("valid harmonic"),
+        real_spherical_harmonic(2, -2, polar(0.7), azimuth(1.2)).expect("valid harmonic"),
         std::f64::consts::SQRT_2 * harmonic.im,
     );
 }
@@ -58,8 +68,8 @@ fn negative_odd_order_matches_mrtrix_even_degree_closed_form() {
     let actual = real_spherical_harmonic(
         2,
         -1,
-        std::f64::consts::FRAC_PI_4,
-        std::f64::consts::FRAC_PI_2,
+        polar(std::f64::consts::FRAC_PI_4),
+        azimuth(std::f64::consts::FRAC_PI_2),
     )
     .expect("valid MRtrix reference direction");
     assert_low_degree_roundoff(actual, expected);
@@ -105,22 +115,23 @@ fn coefficient_indices_are_checked_and_ordered() {
 #[test]
 fn public_evaluation_rejects_invalid_inputs() {
     assert_eq!(
-        real_spherical_harmonic(2, 3, 0.5, 1.0).expect_err("order is invalid"),
+        real_spherical_harmonic(2, 3, polar(0.5), azimuth(1.0)).expect_err("order is invalid"),
         RealShError::InvalidOrder {
             degree: 2,
             order: 3,
         },
     );
     assert!(matches!(
-        real_spherical_harmonic(2, 0, f64::NAN, 1.0),
+        real_spherical_harmonic(2, 0, polar(f64::NAN), azimuth(1.0)),
         Err(RealShError::InvalidTheta(value)) if value.is_nan()
     ));
     assert_eq!(
-        real_spherical_harmonic(2, 0, -f64::EPSILON, 1.0).expect_err("negative theta is invalid"),
+        real_spherical_harmonic(2, 0, polar(-f64::EPSILON), azimuth(1.0))
+            .expect_err("negative theta is invalid"),
         RealShError::InvalidTheta(-f64::EPSILON),
     );
     assert!(matches!(
-        real_spherical_harmonic(2, 0, 0.5, f64::INFINITY),
+        real_spherical_harmonic(2, 0, polar(0.5), azimuth(f64::INFINITY)),
         Err(RealShError::InvalidPhi(value)) if value == f64::INFINITY
     ));
 }
@@ -128,7 +139,7 @@ fn public_evaluation_rejects_invalid_inputs() {
 #[test]
 fn maximum_supported_degree_remains_finite() {
     for order in -(MAX_REAL_SH_DEGREE as isize)..=MAX_REAL_SH_DEGREE as isize {
-        let value = real_spherical_harmonic(MAX_REAL_SH_DEGREE, order, 1.0, 2.0)
+        let value = real_spherical_harmonic(MAX_REAL_SH_DEGREE, order, polar(1.0), azimuth(2.0))
             .expect("the documented degree boundary must remain finite");
         assert!(value.is_finite());
     }
@@ -141,7 +152,7 @@ fn direction_evaluation_validates_finite_unit_vectors() {
         .evaluate_at_direction(&[1.0, 0.0, 0.0])
         .expect("unit x direction");
     let from_angles = basis
-        .evaluate(std::f64::consts::FRAC_PI_2, 0.0)
+        .evaluate(polar(std::f64::consts::FRAC_PI_2), azimuth(0.0))
         .expect("valid angles");
     assert_eq!(from_direction, from_angles);
 
@@ -222,7 +233,9 @@ fn gauss_legendre_fourier_quadrature_proves_orthonormality() {
                 let theta = node.acos();
                 for phi_index in 0..phi_count {
                     let phi = std::f64::consts::TAU * phi_index as f64 / phi_count as f64;
-                    let row = basis.evaluate(theta, phi).expect("valid quadrature point");
+                    let row = basis
+                        .evaluate(polar(theta), azimuth(phi))
+                        .expect("valid quadrature point");
                     let term = row[left] * row[right] * theta_weight * phi_weight;
                     inner_product += term;
                     absolute_sum += term.abs();
@@ -243,12 +256,13 @@ fn gauss_legendre_fourier_quadrature_proves_orthonormality() {
 fn even_and_odd_degrees_have_expected_antipodal_parity() {
     for degree in 0..=6 {
         for order in -(degree as isize)..=degree as isize {
-            let value = real_spherical_harmonic(degree, order, 1.0, 2.0).expect("valid harmonic");
+            let value = real_spherical_harmonic(degree, order, polar(1.0), azimuth(2.0))
+                .expect("valid harmonic");
             let antipodal = real_spherical_harmonic(
                 degree,
                 order,
-                std::f64::consts::PI - 1.0,
-                2.0 + std::f64::consts::PI,
+                polar(std::f64::consts::PI - 1.0),
+                azimuth(2.0 + std::f64::consts::PI),
             )
             .expect("valid antipodal harmonic");
             let expected = if degree % 2 == 0 { value } else { -value };

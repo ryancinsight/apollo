@@ -21,7 +21,10 @@ pub use application::execution::transform::dimension_1d::{
 pub use application::execution::transform::dimension_3d::{
     nufft_type1_3d, nufft_type1_3d_fast, nufft_type2_3d, nufft_type2_3d_fast, NufftPlan3D,
 };
-pub use domain::metadata::grid::{UniformDomain1D, UniformGrid3D};
+pub use domain::metadata::base_view::{metre_displacements, position3_from_metres};
+pub use domain::metadata::grid::{
+    AxisSpacing, GridShape, SamplePosition3D, UniformDomain1D, UniformGrid3D,
+};
 
 /// Default kernel half-width.
 pub const DEFAULT_NUFFT_KERNEL_WIDTH: usize = 6;

@@ -86,7 +86,11 @@ fn occupancy_boundary_and_coordinate_reuse() {
     // A sample at 3/8 has an eight-mode phase cycle with nontrivial signs.
     let n = 32768;
     let plan = gpu.plan_1d(
-        UniformDomain1D::new(n, 1.0 / n as f64).expect("positive line spacing"),
+        UniformDomain1D::new(
+            n,
+            aequitas::systems::si::quantities::Length::from_base(1.0 / n as f64),
+        )
+        .expect("positive line spacing"),
         2,
         6,
     );

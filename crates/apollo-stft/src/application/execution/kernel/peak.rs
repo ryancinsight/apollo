@@ -84,6 +84,38 @@ impl<T: Copy> PeakEstimate<T> {
     }
 }
 
+impl PeakEstimate<f64> {
+    /// Frequency in hertz: `position * sample_rate / frame_length`.
+    ///
+    /// `position` is in bins. The product is [`Frequency`](aequitas::systems::si::quantities::Frequency)'s
+    /// base unit, the hertz, when `sample_rate` is in hertz and the frame
+    /// length is the DFT length.
+    #[must_use]
+    pub fn frequency(
+        &self,
+        sample_rate: aequitas::systems::si::quantities::Frequency<f64>,
+        frame: crate::FrameLength,
+    ) -> aequitas::systems::si::quantities::Frequency<f64> {
+        aequitas::systems::si::quantities::Frequency::from_base(
+            self.position * sample_rate.into_base() / frame.samples() as f64,
+        )
+    }
+}
+
+impl PeakEstimate<f32> {
+    /// Frequency in hertz: `position * sample_rate / frame_length`.
+    #[must_use]
+    pub fn frequency(
+        &self,
+        sample_rate: aequitas::systems::si::quantities::Frequency<f32>,
+        frame: crate::FrameLength,
+    ) -> aequitas::systems::si::quantities::Frequency<f32> {
+        aequitas::systems::si::quantities::Frequency::from_base(
+            self.position * sample_rate.into_base() / frame.samples() as f32,
+        )
+    }
+}
+
 /// Estimates the tone at each bin of `peaks` from `spectrum`, the unnormalized
 /// DFT of an `N`-sample frame analysed through the rectangular window.
 ///
@@ -300,3 +332,26 @@ impl<T: RealField> Frame<T> {
 
 #[cfg(test)]
 mod tests;
+
+#[cfg(test)]
+mod frequency_contract {
+    use super::PeakEstimate;
+    use crate::FrameLength;
+    use aequitas::systems::si::quantities::Frequency;
+    use aequitas::systems::si::units::Hertz;
+
+    #[test]
+    fn hertz_matches_bins_times_sample_rate_over_frame() {
+        let estimate = PeakEstimate {
+            position: 20.5_f64,
+            amplitude: 0.8,
+            phase: 0.4,
+        };
+        let frame = FrameLength::new(256).expect("frame");
+        let rate = Frequency::from_unit::<Hertz>(48_000.0);
+        let frequency = estimate.frequency(rate, frame);
+        let historical = estimate.position() * rate.into_base() / frame.samples() as f64;
+        assert_eq!(frequency.into_base().to_bits(), historical.to_bits());
+        assert_eq!(estimate.position().to_bits(), 20.5_f64.to_bits());
+    }
+}

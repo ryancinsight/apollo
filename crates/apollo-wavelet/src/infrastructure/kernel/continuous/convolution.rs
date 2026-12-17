@@ -271,8 +271,12 @@ mod tests {
     fn fft_rows_match_the_direct_kernel_across_sizes_scales_and_wavelets() {
         let wavelets = [
             ContinuousWavelet::Ricker,
-            ContinuousWavelet::Morlet { omega0: 5.0 },
-            ContinuousWavelet::Morlet { omega0: 6.0 },
+            ContinuousWavelet::Morlet {
+                omega0: crate::morlet_carrier(5.0),
+            },
+            ContinuousWavelet::Morlet {
+                omega0: crate::morlet_carrier(6.0),
+            },
         ];
         // Powers of two, odd, prime, and the degenerate single sample.
         for len in [1_usize, 2, 3, 7, 8, 13, 31, 64, 100, 128, 257] {
@@ -301,7 +305,9 @@ mod tests {
         // Guards the bound against being a fitted tolerance: the observed
         // error must sit at least an order of magnitude below it.
         let signal = ramped_sine(512);
-        let wavelet = ContinuousWavelet::Morlet { omega0: 5.0 };
+        let wavelet = ContinuousWavelet::Morlet {
+            omega0: crate::morlet_carrier(5.0),
+        };
         let scale = 4.0;
         let expected = direct_row(&signal, wavelet, scale);
         let mut actual = vec![0.0; signal.len()];

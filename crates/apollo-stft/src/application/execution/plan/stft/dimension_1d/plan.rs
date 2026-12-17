@@ -29,7 +29,7 @@ impl StftPlan {
     ///
     /// # Errors
     /// Returns `Err` if `frame_len == 0`, `hop_len == 0`, or `hop_len > frame_len`.
-    pub fn new(frame_len: usize, hop_len: usize) -> StftResult<Self> {
+    pub fn new(frame_len: crate::FrameLength, hop_len: crate::HopLength) -> StftResult<Self> {
         Self::with_window(frame_len, hop_len, Window::Hann)
     }
 
@@ -39,7 +39,13 @@ impl StftPlan {
     /// Returns `Err` if `frame_len == 0`, `hop_len == 0`, `hop_len > frame_len`,
     /// or [`StftError::InvalidWindowParameter`] for an out-of-range window
     /// parameter.
-    pub fn with_window(frame_len: usize, hop_len: usize, window: Window) -> StftResult<Self> {
+    pub fn with_window(
+        frame_len: crate::FrameLength,
+        hop_len: crate::HopLength,
+        window: Window,
+    ) -> StftResult<Self> {
+        let frame_len = frame_len.samples();
+        let hop_len = hop_len.samples();
         check_lengths(frame_len, hop_len)?;
         Ok(Self::build(
             frame_len,
@@ -56,10 +62,12 @@ impl StftPlan {
     /// `frame_len` samples, or [`StftError::InvalidWindowParameter`] when a
     /// value is not finite.
     pub fn with_window_values(
-        frame_len: usize,
-        hop_len: usize,
+        frame_len: crate::FrameLength,
+        hop_len: crate::HopLength,
         values: impl Into<Vec<f64>>,
     ) -> StftResult<Self> {
+        let frame_len = frame_len.samples();
+        let hop_len = hop_len.samples();
         check_lengths(frame_len, hop_len)?;
         let values = values.into();
         if values.len() != frame_len {

@@ -8,7 +8,11 @@ use apollo_fft::{ComputePrecision, StoragePrecision};
 use eunomia::assert_abs_diff_eq;
 #[test]
 fn release_scratch_returns_pools_to_baseline_and_serves_again() {
-    let domain = UniformDomain1D::new(8, 0.125).unwrap();
+    let domain = UniformDomain1D::new(
+        8,
+        aequitas::systems::si::quantities::Length::from_base(0.125),
+    )
+    .unwrap();
     let plan = NufftPlan1D::new(
         domain,
         DEFAULT_NUFFT_OVERSAMPLING,
@@ -24,7 +28,7 @@ fn release_scratch_returns_pools_to_baseline_and_serves_again() {
     let mut scratch = vec![Complex64::new(0.0, 0.0); plan.m];
     let mut first = vec![Complex32::new(0.0, 0.0); plan.n_out];
     plan.type1_typed_into(
-        &positions,
+        crate::metre_displacements(&positions),
         &values,
         &mut scratch,
         &mut first,
@@ -43,7 +47,7 @@ fn release_scratch_returns_pools_to_baseline_and_serves_again() {
     );
     let mut second = vec![Complex32::new(0.0, 0.0); plan.n_out];
     plan.type1_typed_into(
-        &positions,
+        crate::metre_displacements(&positions),
         &values,
         &mut scratch,
         &mut second,
@@ -63,7 +67,11 @@ fn release_scratch_returns_pools_to_baseline_and_serves_again() {
 /// sum = (1.0+0.5-0.5+0.25) + (0-0.25+0.75+0.1)i = 1.25 + 0.6i
 #[test]
 fn type1_dc_mode_equals_sum_of_values() {
-    let domain = UniformDomain1D::new(8, 0.125).unwrap();
+    let domain = UniformDomain1D::new(
+        8,
+        aequitas::systems::si::quantities::Length::from_base(0.125),
+    )
+    .unwrap();
     let positions = vec![0.0, 0.125, 0.25, 0.375];
     let values = vec![
         Complex64::new(1.0, 0.0),
@@ -71,7 +79,7 @@ fn type1_dc_mode_equals_sum_of_values() {
         Complex64::new(-0.5, 0.75),
         Complex64::new(0.25, 0.1),
     ];
-    let output = nufft_type1_1d(&positions, &values, domain);
+    let output = nufft_type1_1d(crate::metre_displacements(&positions), &values, domain);
     assert_eq!(output.size(), 8);
     // DC mode: sum of all values (analytical)
     let expected_dc = Complex64::new(1.25, 0.6);
@@ -90,16 +98,20 @@ fn type1_dc_mode_equals_sum_of_values() {
 
 #[test]
 fn hermes_type1_coefficients_match_scalar_formula_at_threshold() {
-    let domain = UniformDomain1D::new(128, 1.0).unwrap();
+    let domain = UniformDomain1D::new(
+        128,
+        aequitas::systems::si::quantities::Length::from_base(1.0),
+    )
+    .unwrap();
     let sample_count = DIRECT_PAR_OP_THRESHOLD / domain.n;
     let positions = (0..sample_count)
-        .map(|index| (index as f64 * 0.37).rem_euclid(domain.length()))
+        .map(|index| (index as f64 * 0.37).rem_euclid(domain.length_base()))
         .collect::<Vec<_>>();
     let values = (0..sample_count)
         .map(|index| Complex64::new((index as f64 * 0.125).sin(), (index as f64 * 0.25).cos()))
         .collect::<Vec<_>>();
     let value_lanes = interleaved_lanes(&values);
-    let two_pi_over_l = 2.0 * PI / domain.length();
+    let two_pi_over_l = 2.0 * PI / domain.length_base();
 
     for k in [0usize, 1, 17, 64, 96, 127] {
         let actual =
@@ -113,7 +125,11 @@ fn hermes_type1_coefficients_match_scalar_formula_at_threshold() {
 
 #[test]
 fn hermes_type2_samples_match_scalar_formula_at_threshold() {
-    let domain = UniformDomain1D::new(128, 1.0).unwrap();
+    let domain = UniformDomain1D::new(
+        128,
+        aequitas::systems::si::quantities::Length::from_base(1.0),
+    )
+    .unwrap();
     let coeffs = Array1::from_shape_fn([domain.n], |[index]| {
         Complex64::new((index as f64 * 0.125).sin(), (index as f64 * 0.25).cos())
     });
@@ -130,10 +146,14 @@ fn hermes_type2_samples_match_scalar_formula_at_threshold() {
 
 #[test]
 fn direct_weight_lanes_match_type1_and_type2_phasors() {
-    let domain = UniformDomain1D::new(16, 0.5).unwrap();
+    let domain = UniformDomain1D::new(
+        16,
+        aequitas::systems::si::quantities::Length::from_base(0.5),
+    )
+    .unwrap();
     let positions = [0.0_f64, 0.125, 0.25, 0.375];
     let mut lanes = vec![0.0; positions.len() * 2];
-    let two_pi_over_l = 2.0 * PI / domain.length();
+    let two_pi_over_l = 2.0 * PI / domain.length_base();
     let k_signed = fft_signed_index(13, domain.n);
 
     fill_type1_weight_lanes(&mut lanes, &positions, k_signed, two_pi_over_l);
@@ -156,7 +176,11 @@ fn direct_weight_lanes_match_type1_and_type2_phasors() {
 /// Tolerance 1e-5 for kernel_width=6, sigma=2.
 #[test]
 fn type1_fast_vs_exact_agreement_fixed_inputs() {
-    let domain = UniformDomain1D::new(8, 0.125).unwrap();
+    let domain = UniformDomain1D::new(
+        8,
+        aequitas::systems::si::quantities::Length::from_base(0.125),
+    )
+    .unwrap();
     let positions = vec![0.0, 0.125, 0.25, 0.375];
     let values = vec![
         Complex64::new(1.0, 0.0),
@@ -164,8 +188,13 @@ fn type1_fast_vs_exact_agreement_fixed_inputs() {
         Complex64::new(-0.5, 0.75),
         Complex64::new(0.25, 0.1),
     ];
-    let exact = nufft_type1_1d(&positions, &values, domain);
-    let fast = nufft_type1_1d_fast(&positions, &values, domain, DEFAULT_NUFFT_KERNEL_WIDTH);
+    let exact = nufft_type1_1d(crate::metre_displacements(&positions), &values, domain);
+    let fast = nufft_type1_1d_fast(
+        crate::metre_displacements(&positions),
+        &values,
+        domain,
+        DEFAULT_NUFFT_KERNEL_WIDTH,
+    );
     let scale = exact
         .iter()
         .map(|v| v.norm())
@@ -179,15 +208,24 @@ fn type1_fast_vs_exact_agreement_fixed_inputs() {
 
 #[test]
 fn fast_1d_tracks_exact() {
-    let domain = UniformDomain1D::new(32, 0.05).unwrap();
+    let domain = UniformDomain1D::new(
+        32,
+        aequitas::systems::si::quantities::Length::from_base(0.05),
+    )
+    .unwrap();
     let positions: Vec<f64> = (0..20)
-        .map(|i| ((i as f64 * 0.137) % domain.length()).abs())
+        .map(|i| ((i as f64 * 0.137) % domain.length_base()).abs())
         .collect();
     let values: Vec<Complex64> = (0..20)
         .map(|i| Complex64::new((i as f64 * 0.3).cos(), (i as f64 * 0.2).sin()))
         .collect();
-    let exact = nufft_type1_1d(&positions, &values, domain);
-    let fast = nufft_type1_1d_fast(&positions, &values, domain, DEFAULT_NUFFT_KERNEL_WIDTH);
+    let exact = nufft_type1_1d(crate::metre_displacements(&positions), &values, domain);
+    let fast = nufft_type1_1d_fast(
+        crate::metre_displacements(&positions),
+        &values,
+        domain,
+        DEFAULT_NUFFT_KERNEL_WIDTH,
+    );
     let scale = exact.iter().map(|value| value.norm()).fold(1.0, f64::max);
     let max_err = exact
         .iter()
@@ -199,7 +237,11 @@ fn fast_1d_tracks_exact() {
 
 #[test]
 fn typed_1d_paths_support_complex64_complex32_and_mixed_f16_storage() {
-    let domain = UniformDomain1D::new(8, 0.125).unwrap();
+    let domain = UniformDomain1D::new(
+        8,
+        aequitas::systems::si::quantities::Length::from_base(0.125),
+    )
+    .unwrap();
     let plan = NufftPlan1D::new(
         domain,
         DEFAULT_NUFFT_OVERSAMPLING,
@@ -212,11 +254,11 @@ fn typed_1d_paths_support_complex64_complex32_and_mixed_f16_storage() {
         Complex64::new(0.25, -0.1),
         Complex64::new(0.125, 0.5),
     ];
-    let expected = plan.type1(&positions, &values64);
+    let expected = plan.type1(crate::metre_displacements(&positions), &values64);
     let mut scratch = vec![Complex64::new(0.0, 0.0); plan.m];
     let mut output64 = vec![Complex64::new(0.0, 0.0); plan.n_out];
     plan.type1_typed_into(
-        &positions,
+        crate::metre_displacements(&positions),
         &values64,
         &mut scratch,
         &mut output64,
@@ -232,10 +274,10 @@ fn typed_1d_paths_support_complex64_complex32_and_mixed_f16_storage() {
         .map(|value| Complex32::new(value.re as f32, value.im as f32))
         .collect();
     let represented32: Vec<Complex64> = values32.iter().copied().map(CpuStorage::to_cpu).collect();
-    let expected32 = plan.type1(&positions, &represented32);
+    let expected32 = plan.type1(crate::metre_displacements(&positions), &represented32);
     let mut output32 = vec![Complex32::new(0.0, 0.0); plan.n_out];
     plan.type1_typed_into(
-        &positions,
+        crate::metre_displacements(&positions),
         &values32,
         &mut scratch,
         &mut output32,
@@ -250,13 +292,13 @@ fn typed_1d_paths_support_complex64_complex32_and_mixed_f16_storage() {
     let mut recovered32 = vec![Complex32::new(0.0, 0.0); positions.len()];
     plan.type2_typed_into(
         &output32,
-        &positions,
+        crate::metre_displacements(&positions),
         &mut scratch,
         &mut recovered32,
         PrecisionProfile::LOW_PRECISION_F32,
     )
     .expect("typed complex32 type2");
-    let expected_type2 = plan.type2(&expected32, &positions);
+    let expected_type2 = plan.type2(&expected32, crate::metre_displacements(&positions));
     for (actual, expected) in recovered32.iter().zip(expected_type2.iter()) {
         assert!((f64::from(actual.re) - expected.re).abs() < 1.0e-3);
         assert!((f64::from(actual.im) - expected.im).abs() < 1.0e-3);
@@ -272,10 +314,10 @@ fn typed_1d_paths_support_complex64_complex32_and_mixed_f16_storage() {
         })
         .collect();
     let represented16: Vec<Complex64> = values16.iter().copied().map(CpuStorage::to_cpu).collect();
-    let expected16 = plan.type1(&positions, &represented16);
+    let expected16 = plan.type1(crate::metre_displacements(&positions), &represented16);
     let mut output16 = vec![[F16::from_f32(0.0), F16::from_f32(0.0)]; plan.n_out];
     plan.type1_typed_into(
-        &positions,
+        crate::metre_displacements(&positions),
         &values16,
         &mut scratch,
         &mut output16,
@@ -292,7 +334,11 @@ fn typed_1d_paths_support_complex64_complex32_and_mixed_f16_storage() {
 
 #[test]
 fn leto_type1_matches_slice_reference() {
-    let domain = UniformDomain1D::new(8, 0.125).unwrap();
+    let domain = UniformDomain1D::new(
+        8,
+        aequitas::systems::si::quantities::Length::from_base(0.125),
+    )
+    .unwrap();
     let plan = NufftPlan1D::new(
         domain,
         DEFAULT_NUFFT_OVERSAMPLING,
@@ -308,7 +354,7 @@ fn leto_type1_matches_slice_reference() {
     let leto_positions =
         leto::Array1::from_shape_vec([positions.len()], positions.clone()).unwrap();
     let leto_values = leto::Array1::from_shape_vec([values.len()], values.clone()).unwrap();
-    let expected = plan.type1(&positions, &values);
+    let expected = plan.type1(crate::metre_displacements(&positions), &values);
 
     let actual = plan
         .type1_leto(leto_positions.view(), leto_values.view())
@@ -323,7 +369,11 @@ fn leto_type1_matches_slice_reference() {
 
 #[test]
 fn leto_strided_type1_matches_slice_reference() {
-    let domain = UniformDomain1D::new(8, 0.125).unwrap();
+    let domain = UniformDomain1D::new(
+        8,
+        aequitas::systems::si::quantities::Length::from_base(0.125),
+    )
+    .unwrap();
     let plan = NufftPlan1D::new(
         domain,
         DEFAULT_NUFFT_OVERSAMPLING,
@@ -355,7 +405,7 @@ fn leto_strided_type1_matches_slice_reference() {
         .view()
         .slice(&[(0, values.len() * 2, 2)])
         .expect("strided values");
-    let expected = plan.type1(&positions, &values);
+    let expected = plan.type1(crate::metre_displacements(&positions), &values);
 
     let actual = plan
         .type1_leto(strided_positions, strided_values)
@@ -370,7 +420,11 @@ fn leto_strided_type1_matches_slice_reference() {
 
 #[test]
 fn leto_type2_matches_slice_reference() {
-    let domain = UniformDomain1D::new(8, 0.125).unwrap();
+    let domain = UniformDomain1D::new(
+        8,
+        aequitas::systems::si::quantities::Length::from_base(0.125),
+    )
+    .unwrap();
     let plan = NufftPlan1D::new(
         domain,
         DEFAULT_NUFFT_OVERSAMPLING,
@@ -387,7 +441,7 @@ fn leto_type2_matches_slice_reference() {
     let leto_coefficients =
         leto::Array1::from_shape_vec([coefficients.size()], coefficients.clone().into_vec())
             .unwrap();
-    let expected = plan.type2(&coefficients, &positions);
+    let expected = plan.type2(&coefficients, crate::metre_displacements(&positions));
 
     let actual = plan
         .type2_leto(leto_coefficients.view(), leto_positions.view())
@@ -402,7 +456,11 @@ fn leto_type2_matches_slice_reference() {
 
 #[test]
 fn typed_leto_type1_and_type2_match_slice_reference() {
-    let domain = UniformDomain1D::new(8, 0.125).unwrap();
+    let domain = UniformDomain1D::new(
+        8,
+        aequitas::systems::si::quantities::Length::from_base(0.125),
+    )
+    .unwrap();
     let plan = NufftPlan1D::new(
         domain,
         DEFAULT_NUFFT_OVERSAMPLING,
@@ -421,7 +479,7 @@ fn typed_leto_type1_and_type2_match_slice_reference() {
     let mut scratch = vec![Complex64::new(0.0, 0.0); plan.m];
     let mut expected_type1 = vec![Complex32::new(0.0, 0.0); plan.n_out];
     plan.type1_typed_into(
-        &positions,
+        crate::metre_displacements(&positions),
         &values,
         &mut scratch,
         &mut expected_type1,
@@ -450,7 +508,7 @@ fn typed_leto_type1_and_type2_match_slice_reference() {
     let mut expected_type2 = vec![Complex32::new(0.0, 0.0); positions.len()];
     plan.type2_typed_into(
         &expected_type1,
-        &positions,
+        crate::metre_displacements(&positions),
         &mut scratch,
         &mut expected_type2,
         PrecisionProfile::LOW_PRECISION_F32,
@@ -475,7 +533,11 @@ fn typed_leto_type1_and_type2_match_slice_reference() {
 
 #[test]
 fn typed_1d_paths_reject_profile_and_shape_mismatch() {
-    let domain = UniformDomain1D::new(4, 0.25).unwrap();
+    let domain = UniformDomain1D::new(
+        4,
+        aequitas::systems::si::quantities::Length::from_base(0.25),
+    )
+    .unwrap();
     let plan = NufftPlan1D::new(
         domain,
         DEFAULT_NUFFT_OVERSAMPLING,
@@ -487,7 +549,7 @@ fn typed_1d_paths_reject_profile_and_shape_mismatch() {
     let mut output = vec![Complex32::new(0.0, 0.0); plan.n_out];
     let err = plan
         .type1_typed_into(
-            &positions,
+            crate::metre_displacements(&positions),
             &values,
             &mut scratch,
             &mut output,
@@ -502,7 +564,7 @@ fn typed_1d_paths_reject_profile_and_shape_mismatch() {
     let mut short_output = vec![Complex32::new(0.0, 0.0); plan.n_out - 1];
     let err = plan
         .type1_typed_into(
-            &positions,
+            crate::metre_displacements(&positions),
             &values,
             &mut scratch,
             &mut short_output,

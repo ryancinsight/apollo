@@ -13,9 +13,13 @@ pub(crate) fn mellin_constant_function_first_moment_fixture() -> SuiteResult<Pub
     //   (h/2)·[f(1)·1 + 2·f(2)·1 + f(3)·1] = (1/2)·[1+2+1] = 2.0 — exact.
     // Reference: Mellin (1897) transform definition M(s)=∫_a^b f(r)r^{s-1}dr;
     //            Titchmarsh (1937) §1.1: M(1)=b-a=2 for f(r)=1 on [1,3].
-    let plan = MellinPlan::new(3, 1.0, 3.0)?;
+    let plan = MellinPlan::new(3, apollo_mellin::ScaleInterval::new(1.0, 3.0)?)?;
     let signal = [1.0_f64, 1.0, 1.0];
-    let moment = plan.moment(&signal, 1.0, 3.0, 1.0)?;
+    let moment = plan.moment(
+        &signal,
+        apollo_mellin::ScaleInterval::new(1.0, 3.0)?,
+        apollo_mellin::MellinExponent::new(1.0)?,
+    )?;
     let actual = [moment];
     let expected = [2.0_f64];
     Ok(published_real_fixture(
@@ -48,11 +52,12 @@ pub(crate) fn mellin_inverse_spectrum_constant_roundtrip_fixture(
     let n = 32usize;
     let min_scale = 1.0_f64;
     let max_scale = 4.0_f64;
-    let plan = MellinPlan::new(n, min_scale, max_scale)?;
+    let plan = MellinPlan::new(n, apollo_mellin::ScaleInterval::new(min_scale, max_scale)?)?;
     let signal: Vec<f64> = vec![2.0_f64; n];
-    let spectrum = plan.forward_spectrum(&signal, min_scale, max_scale)?;
+    let scales = apollo_mellin::ScaleInterval::new(min_scale, max_scale)?;
+    let spectrum = plan.forward_spectrum(&signal, scales)?;
     let mut recovered = vec![0.0_f64; n];
-    plan.inverse_spectrum(&spectrum, min_scale, max_scale, &mut recovered)?;
+    plan.inverse_spectrum(&spectrum, scales, &mut recovered)?;
     let expected: Vec<f64> = vec![2.0_f64; n];
     Ok(published_real_fixture_with_threshold(
         "Mellin",

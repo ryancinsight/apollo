@@ -59,14 +59,17 @@ impl ShtPlan {
 
     /// Return colatitude angle for a latitude index.
     #[must_use]
-    pub fn theta(&self, latitude_index: usize) -> f64 {
-        self.cos_theta_nodes[latitude_index].acos()
+    pub fn theta(&self, latitude_index: usize) -> crate::PolarAngle {
+        crate::PolarAngle::from_radians(self.cos_theta_nodes[latitude_index].acos())
     }
 
     /// Return longitude angle for a longitude index.
     #[must_use]
-    pub fn phi(&self, longitude_index: usize) -> f64 {
-        std::f64::consts::TAU * longitude_index as f64 / self.grid.longitudes() as f64
+    pub fn phi(&self, longitude_index: usize) -> crate::Azimuth {
+        crate::Azimuth::from_radians(
+            crate::domain::metadata::direction::full_turn_radians() * longitude_index as f64
+                / self.grid.longitudes() as f64,
+        )
     }
 
     /// Forward SHT for real-valued samples on the plan grid.
@@ -95,7 +98,8 @@ impl ShtPlan {
         self.check_sample_shape(samples.shape())?;
         let max_degree = self.grid.max_degree();
         let mut coefficients = SphericalHarmonicCoefficients::zeros(max_degree);
-        let longitude_weight = std::f64::consts::TAU / self.grid.longitudes() as f64;
+        let longitude_weight =
+            crate::domain::metadata::direction::full_turn_over(self.grid.longitudes() as f64);
         let n_lat = self.grid.latitudes();
         let n_lon = self.grid.longitudes();
 

@@ -72,7 +72,14 @@ pub(super) fn sht_forward_mode_sum(
         .enumerate()
         .map(|(lon, &sample)| {
             let phi = phi_for_longitude(lon, n_lon);
-            sample * spherical_harmonic(degree, order, theta, phi).conj()
+            sample
+                * spherical_harmonic(
+                    degree,
+                    order,
+                    crate::PolarAngle::from_radians(theta),
+                    crate::Azimuth::from_radians(phi),
+                )
+                .conj()
         })
         .sum()
 }
@@ -120,7 +127,13 @@ pub(super) fn sht_inverse_sample(
     all_modes
         .iter()
         .map(|&(degree, order)| {
-            coefficients.get(degree, order) * spherical_harmonic(degree, order, theta, phi)
+            coefficients.get(degree, order)
+                * spherical_harmonic(
+                    degree,
+                    order,
+                    crate::PolarAngle::from_radians(theta),
+                    crate::Azimuth::from_radians(phi),
+                )
         })
         .sum()
 }
@@ -193,7 +206,13 @@ pub(super) fn fill_forward_weight_lanes(
 ) {
     for (lon, lane_pair) in lanes.chunks_exact_mut(2).enumerate() {
         let phi = phi_for_longitude(lon, n_lon);
-        let value = spherical_harmonic(degree, order, theta, phi).conj();
+        let value = spherical_harmonic(
+            degree,
+            order,
+            crate::PolarAngle::from_radians(theta),
+            crate::Azimuth::from_radians(phi),
+        )
+        .conj();
         lane_pair[0] = value.re;
         lane_pair[1] = value.im;
     }
@@ -213,7 +232,12 @@ pub(super) fn fill_inverse_weight_lanes(
     phi: f64,
 ) {
     for (&(degree, order), lane_pair) in all_modes.iter().zip(lanes.chunks_exact_mut(2)) {
-        let value = spherical_harmonic(degree, order, theta, phi);
+        let value = spherical_harmonic(
+            degree,
+            order,
+            crate::PolarAngle::from_radians(theta),
+            crate::Azimuth::from_radians(phi),
+        );
         lane_pair[0] = value.re;
         lane_pair[1] = value.im;
     }
@@ -227,7 +251,7 @@ pub(super) fn fill_inverse_weight_lanes(
 /// no code with the implementation it judges.
 #[cfg(test)]
 pub(super) fn phi_for_longitude(longitude_index: usize, n_lon: usize) -> f64 {
-    std::f64::consts::TAU * longitude_index as f64 / n_lon as f64
+    crate::domain::metadata::direction::full_turn_radians() * longitude_index as f64 / n_lon as f64
 }
 
 pub(super) fn array2_from_leto_view<T: Copy>(view: leto::ArrayView2<'_, T>) -> Array2<T> {

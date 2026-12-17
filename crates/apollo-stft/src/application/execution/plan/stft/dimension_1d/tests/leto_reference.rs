@@ -11,7 +11,11 @@ use leto::Array1;
 
 #[test]
 fn leto_forward_matches_leto_reference() {
-    let plan = StftPlan::new(8, 4).expect("valid plan");
+    let plan = StftPlan::new(
+        crate::FrameLength::new(8).expect("frame"),
+        crate::HopLength::new(4).expect("hop"),
+    )
+    .expect("valid plan");
     let signal = Array1::from((0..16).map(|i| (i as f64 * 0.2).sin()).collect::<Vec<_>>());
     let leto_signal =
         leto::Array1::from_shape_vec([signal.size()], signal.iter().copied().collect::<Vec<_>>())
@@ -29,7 +33,11 @@ fn leto_forward_matches_leto_reference() {
 }
 #[test]
 fn leto_strided_forward_matches_leto_reference() {
-    let plan = StftPlan::new(8, 4).expect("valid plan");
+    let plan = StftPlan::new(
+        crate::FrameLength::new(8).expect("frame"),
+        crate::HopLength::new(4).expect("hop"),
+    )
+    .expect("valid plan");
     let signal = Array1::from((0..16).map(|i| (i as f64 * 0.2).sin()).collect::<Vec<_>>());
     let mut interleaved = Vec::with_capacity(signal.size() * 2);
     for value in signal.iter().copied() {
@@ -55,7 +63,11 @@ fn leto_strided_forward_matches_leto_reference() {
 }
 #[test]
 fn leto_inverse_matches_leto_reference() {
-    let plan = StftPlan::new(8, 4).expect("valid plan");
+    let plan = StftPlan::new(
+        crate::FrameLength::new(8).expect("frame"),
+        crate::HopLength::new(4).expect("hop"),
+    )
+    .expect("valid plan");
     let signal = Array1::from((0..16).map(|i| (i as f64 * 0.2).sin()).collect::<Vec<_>>());
     let spectrum = plan.forward(&signal).expect("leto forward");
     let leto_spectrum = leto::Array1::from_shape_vec(
@@ -79,7 +91,11 @@ fn leto_inverse_matches_leto_reference() {
 }
 #[test]
 fn typed_leto_forward_and_inverse_match_leto_reference() {
-    let plan = StftPlan::new(8, 4).expect("valid plan");
+    let plan = StftPlan::new(
+        crate::FrameLength::new(8).expect("frame"),
+        crate::HopLength::new(4).expect("hop"),
+    )
+    .expect("valid plan");
     let signal = Array1::from((0..16).map(|i| (i as f32 * 0.2).sin()).collect::<Vec<_>>());
     let leto_signal =
         leto::Array1::from_shape_vec([signal.size()], signal.iter().copied().collect::<Vec<_>>())

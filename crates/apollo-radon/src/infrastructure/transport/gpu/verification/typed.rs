@@ -12,7 +12,13 @@ fn typed_flat_mixed_storage_matches_represented_f32_execution() {
         return;
     };
     let angles = vec![0.0_f32, std::f32::consts::FRAC_PI_2];
-    let plan = backend.plan(GeometryPlan::new(3, 3, angles.len(), 5, 1.0));
+    let plan = backend.plan(GeometryPlan::new(
+        3,
+        3,
+        angles.len(),
+        5,
+        aequitas::systems::si::quantities::Length::<f64>::from_base(1.0),
+    ));
 
     let flat_f32: Vec<f32> = vec![1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 8.0, 9.0];
 
@@ -49,7 +55,13 @@ fn typed_leto_forward_and_inverse_match_typed_flat() {
     let angles = vec![0.0_f32, std::f32::consts::FRAC_PI_2];
     let angles_leto =
         leto::Array::from_mnemosyne_slice([angles.len()], &angles).expect("leto angles");
-    let plan = backend.plan(GeometryPlan::new(3, 3, angles.len(), 5, 1.0));
+    let plan = backend.plan(GeometryPlan::new(
+        3,
+        3,
+        angles.len(),
+        5,
+        aequitas::systems::si::quantities::Length::<f64>::from_base(1.0),
+    ));
     let flat_f16: Vec<F16> = vec![1.0_f32, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 8.0, 9.0]
         .into_iter()
         .map(F16::from_f32)
@@ -119,7 +131,13 @@ fn typed_flat_path_rejects_profile_mismatch() {
         return;
     };
     let angles = vec![0.0_f32, std::f32::consts::FRAC_PI_2];
-    let plan = backend.plan(GeometryPlan::new(3, 3, angles.len(), 5, 1.0));
+    let plan = backend.plan(GeometryPlan::new(
+        3,
+        3,
+        angles.len(),
+        5,
+        aequitas::systems::si::quantities::Length::<f64>::from_base(1.0),
+    ));
     let flat_f16: Vec<F16> =
         vec![F16::from_f32(1.0); plan.payload().rows() * plan.payload().cols()];
 

@@ -29,9 +29,10 @@ impl RadonPlan {
     pub fn new(
         rows: usize,
         cols: usize,
-        angles: Vec<f64>,
+        angles: Vec<aequitas::systems::si::quantities::Angle<f64>>,
         detector_count: usize,
-        detector_spacing: f64,
+        detector_spacing: aequitas::systems::si::quantities::Length<f64>,
+        pixel_size: aequitas::systems::si::quantities::Length<f64>,
     ) -> RadonResult<Self> {
         Ok(Self {
             geometry: ParallelBeamGeometry::new(
@@ -40,6 +41,7 @@ impl RadonPlan {
                 angles,
                 detector_count,
                 detector_spacing,
+                pixel_size,
             )?,
         })
     }
@@ -216,7 +218,9 @@ impl RadonPlan {
             },
         );
         let mut image = adjoint_backproject(&filtered, &self.geometry);
-        let scale = std::f64::consts::PI / self.geometry.angle_count() as f64;
+        let scale = crate::domain::geometry::parallel_beam::full_turn_radians()
+            / 2.0
+            / self.geometry.angle_count() as f64;
         image
             .as_slice_mut()
             .expect("adjoint_backproject output must be contiguous")
@@ -339,7 +343,15 @@ mod tests {
     use eunomia::assert_abs_diff_eq;
 
     fn plan() -> RadonPlan {
-        RadonPlan::new(3, 3, vec![0.0, std::f64::consts::FRAC_PI_2], 3, 1.0).expect("valid plan")
+        RadonPlan::new(
+            3,
+            3,
+            crate::radians([0.0, std::f64::consts::FRAC_PI_2]),
+            3,
+            aequitas::systems::si::quantities::Length::<f64>::from_base(1.0),
+            aequitas::systems::si::quantities::Length::<f64>::from_base(1.0),
+        )
+        .expect("valid plan")
     }
 
     fn image64() -> Array2<f64> {

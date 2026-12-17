@@ -25,7 +25,11 @@ fn type1_matches_cpu_exact_reference() {
         .iter()
         .map(|value| Complex64::new(value.re as f64, value.im as f64))
         .collect::<Vec<_>>();
-    let expected = nufft_type1_3d(&expected_positions, &expected_values, grid);
+    let expected = nufft_type1_3d(
+        crate::position3_from_metres(&expected_positions),
+        &expected_values,
+        grid,
+    );
     let actual = backend
         .execute_type1_3d(&plan, &positions, &values)
         .expect("GPU type1 3D");

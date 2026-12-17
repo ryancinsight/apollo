@@ -13,7 +13,11 @@ fn typed_leto_fast_type1_1d_matches_typed_slice_path() {
         return;
     };
 
-    let domain = UniformDomain1D::new(8, 0.25).expect("domain");
+    let domain = UniformDomain1D::new(
+        8,
+        aequitas::systems::si::quantities::Length::from_base(0.25),
+    )
+    .expect("domain");
     let plan = NufftWgpuPlan1D::new(domain, 2, 6);
     let positions = [0.0_f32, 0.25, 0.7, 1.15];
     let values16 = [
@@ -58,7 +62,11 @@ fn fast_type1_1d_matches_cpu_gridded_reference() {
         return;
     };
 
-    let domain = UniformDomain1D::new(8, 0.25).expect("domain");
+    let domain = UniformDomain1D::new(
+        8,
+        aequitas::systems::si::quantities::Length::from_base(0.25),
+    )
+    .expect("domain");
     let plan = NufftWgpuPlan1D::new(domain, 2, 6);
     let positions = [0.0_f32, 0.25, 0.7, 1.15];
     let values = [
@@ -72,7 +80,12 @@ fn fast_type1_1d_matches_cpu_gridded_reference() {
         .iter()
         .map(|value| Complex64::new(value.re as f64, value.im as f64))
         .collect();
-    let expected = nufft_type1_1d_fast(&expected_positions, &expected_values, domain, 6);
+    let expected = nufft_type1_1d_fast(
+        crate::metre_displacements(&expected_positions),
+        &expected_values,
+        domain,
+        6,
+    );
 
     let actual = backend
         .execute_fast_type1_1d(&plan, &positions, &values)
@@ -90,7 +103,11 @@ fn fast_type1_1d_typed_mixed_storage_matches_represented_input() {
         return;
     };
 
-    let domain = UniformDomain1D::new(8, 0.25).expect("domain");
+    let domain = UniformDomain1D::new(
+        8,
+        aequitas::systems::si::quantities::Length::from_base(0.25),
+    )
+    .expect("domain");
     let plan = NufftWgpuPlan1D::new(domain, 2, 6);
     let positions = [0.0_f32, 0.25, 0.7, 1.15];
     let values16 = [

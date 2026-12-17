@@ -21,7 +21,11 @@ use leto::Array1;
 /// - `dc_exact = (1.0+0.5-0.25+0.1, 0-0.3+0.8+0.1) = (1.35, 0.6)`
 #[test]
 fn type1_dc_mode_is_sum_of_all_values_1d() {
-    let domain = UniformDomain1D::new(8, 0.25).expect("domain");
+    let domain = UniformDomain1D::new(
+        8,
+        aequitas::systems::si::quantities::Length::from_base(0.25),
+    )
+    .expect("domain");
     let positions = vec![0.1_f64, 0.5, 1.3, 1.8];
     let values = vec![
         Complex64::new(1.0, 0.0),
@@ -33,7 +37,7 @@ fn type1_dc_mode_is_sum_of_all_values_1d() {
     // Analytical DC = sum(c_j) = (1.35, 0.6)
     let dc_exact = Complex64::new(1.35, 0.6);
 
-    let f_exact = nufft_type1_1d(&positions, &values, domain);
+    let f_exact = nufft_type1_1d(crate::metre_displacements(&positions), &values, domain);
     let err_exact = (f_exact[[0]] - dc_exact).norm();
     assert!(
         err_exact < 1e-10,
@@ -50,7 +54,7 @@ fn type1_dc_mode_is_sum_of_all_values_1d() {
     }
 
     // Fast path: kernel_width=6, oversampling=DEFAULT(2).
-    let f_fast = nufft_type1_1d_fast(&positions, &values, domain, 6);
+    let f_fast = nufft_type1_1d_fast(crate::metre_displacements(&positions), &values, domain, 6);
     let err_fast = (f_fast[[0]] - dc_exact).norm();
     assert!(
         err_fast < 1e-4,
@@ -83,7 +87,15 @@ fn type1_dc_mode_is_sum_of_all_values_1d() {
 /// - `dc_exact = (1.0+0.5-0.75, 0+0.5+0.25) = (0.75, 0.75)`
 #[test]
 fn type1_3d_dc_mode_is_sum_of_values() {
-    let grid = UniformGrid3D::new(2, 2, 2, 1.0, 1.0, 1.0).expect("grid");
+    let grid = UniformGrid3D::new(
+        crate::GridShape { x: 2, y: 2, z: 2 },
+        crate::AxisSpacing {
+            x: aequitas::systems::si::quantities::Length::from_base(1.0),
+            y: aequitas::systems::si::quantities::Length::from_base(1.0),
+            z: aequitas::systems::si::quantities::Length::from_base(1.0),
+        },
+    )
+    .expect("grid");
     let positions = vec![(0.1_f64, 0.2, 0.3), (0.5, 0.6, 0.7), (0.8, 0.1, 0.5)];
     let values = vec![
         Complex64::new(1.0, 0.0),
@@ -94,7 +106,7 @@ fn type1_3d_dc_mode_is_sum_of_values() {
     // Analytical: dc = (1.0+0.5-0.75, 0.0+0.5+0.25) = (0.75, 0.75)
     let dc_exact = Complex64::new(0.75, 0.75);
 
-    let f = nufft_type1_3d(&positions, &values, grid);
+    let f = nufft_type1_3d(crate::position3_from_metres(&positions), &values, grid);
     assert_eq!(f.shape(), [2, 2, 2], "output shape mismatch");
 
     let err = (f[[0, 0, 0]] - dc_exact).norm();
@@ -130,14 +142,20 @@ fn type1_3d_dc_mode_is_sum_of_values() {
 fn type1_on_uniform_grid_matches_standard_dft() {
     use apollo_fft::fft_1d_complex;
     let n = 8usize;
-    let domain = UniformDomain1D::new(n, 0.125).expect("domain"); // L = n * dx = 1.0
-                                                                  // Uniform grid positions: x_j = j * dx = j * L/N
-    let positions: Vec<f64> = (0..n).map(|j| j as f64 * domain.dx).collect();
+    let domain = UniformDomain1D::new(
+        n,
+        aequitas::systems::si::quantities::Length::from_base(0.125),
+    )
+    .expect("domain"); // L = n * dx = 1.0
+                       // Uniform grid positions: x_j = j * dx = j * L/N
+    let positions: Vec<f64> = (0..n)
+        .map(|j| j as f64 * *domain.spacing().as_base())
+        .collect();
     let values: Vec<Complex64> = (0..n)
         .map(|j| Complex64::new((j as f64 * 0.3).sin(), (j as f64 * 0.17).cos()))
         .collect();
     // NUFFT type-1 at uniform positions (exact direct O(N²) path)
-    let nufft_output = nufft_type1_1d(&positions, &values, domain);
+    let nufft_output = nufft_type1_1d(crate::metre_displacements(&positions), &values, domain);
     // Independent DFT via apollo_fft (separate Cooley-Tukey radix-2 kernel for N=8)
     let values_complex = Array1::from_shape_vec([values.len()], values)
         .expect("invariant: uniform-grid fixture length matches Array1 shape");

@@ -18,11 +18,18 @@ fn stft_wgpu_inverse_roundtrip_cola() {
         Array1::from(signal_f32.iter().map(|&x| x as f64).collect::<Vec<_>>());
     let signal_len = 8usize;
 
-    let plan = StftWgpuPlan::new(FramePlan::new(8, 4));
+    let plan = StftWgpuPlan::new(FramePlan::new(
+        crate::FrameLength::new(8).expect("frame"),
+        crate::HopLength::new(4).expect("hop"),
+    ));
 
     // Compute spectrum on CPU (f64) as the authoritative input.
     // frame_count = 1 + 8.div_ceil(4) = 3; spectrum_len = 3 * 8 = 24.
-    let cpu_plan = crate::StftPlan::new(8, 4).expect("CPU plan");
+    let cpu_plan = crate::StftPlan::new(
+        crate::FrameLength::new(8).expect("frame"),
+        crate::HopLength::new(4).expect("hop"),
+    )
+    .expect("CPU plan");
     let cpu_spectrum = cpu_plan.forward(&signal_f64).expect("CPU forward");
 
     // Downcast spectrum to f32 for GPU inverse.
@@ -75,10 +82,17 @@ fn stft_wgpu_inverse_matches_cpu() {
         Array1::from(signal_f32.iter().map(|&x| x as f64).collect::<Vec<_>>());
     let signal_len = 16usize;
 
-    let plan = StftWgpuPlan::new(FramePlan::new(8, 4));
+    let plan = StftWgpuPlan::new(FramePlan::new(
+        crate::FrameLength::new(8).expect("frame"),
+        crate::HopLength::new(4).expect("hop"),
+    ));
 
     // frame_count = 1 + 16.div_ceil(4) = 5; spectrum_len = 5 * 8 = 40.
-    let cpu_plan = crate::StftPlan::new(8, 4).expect("CPU plan");
+    let cpu_plan = crate::StftPlan::new(
+        crate::FrameLength::new(8).expect("frame"),
+        crate::HopLength::new(4).expect("hop"),
+    )
+    .expect("CPU plan");
     let cpu_spectrum = cpu_plan.forward(&signal_f64).expect("CPU forward");
 
     let gpu_spectrum: Vec<Complex32> = cpu_spectrum
@@ -118,8 +132,15 @@ fn stft_wgpu_multiple_cola_sets() {
     };
     let run_roundtrip = |frame_len: usize, hop_len: usize, signal: &[f32]| {
         let signal_len = signal.len();
-        let plan = StftWgpuPlan::new(FramePlan::new(frame_len, hop_len));
-        let cpu_plan = crate::StftPlan::new(frame_len, hop_len).expect("cpu plan");
+        let plan = StftWgpuPlan::new(FramePlan::new(
+            crate::FrameLength::new(frame_len).expect("frame"),
+            crate::HopLength::new(hop_len).expect("hop"),
+        ));
+        let cpu_plan = crate::StftPlan::new(
+            crate::FrameLength::new(frame_len).expect("frame"),
+            crate::HopLength::new(hop_len).expect("hop"),
+        )
+        .expect("cpu plan");
         let signal_f64 = Array1::from(signal.iter().map(|&x| x as f64).collect::<Vec<_>>());
         let cpu_spectrum = cpu_plan.forward(&signal_f64).expect("cpu forward");
         let gpu_spectrum: Vec<Complex32> = cpu_spectrum
@@ -174,8 +195,15 @@ fn stft_wgpu_inverse_non_pot() {
     let signal = vec![
         0.5_f32, -1.0, 0.25, 0.75, -0.5, 1.5, -0.25, 0.125, 0.875, -0.625, 0.375, -0.125,
     ];
-    let plan = StftWgpuPlan::new(FramePlan::new(6, 3));
-    let cpu_plan = crate::StftPlan::new(6, 3).expect("CPU plan");
+    let plan = StftWgpuPlan::new(FramePlan::new(
+        crate::FrameLength::new(6).expect("frame"),
+        crate::HopLength::new(3).expect("hop"),
+    ));
+    let cpu_plan = crate::StftPlan::new(
+        crate::FrameLength::new(6).expect("frame"),
+        crate::HopLength::new(3).expect("hop"),
+    )
+    .expect("CPU plan");
     let signal_f64 = Array1::from(
         signal
             .iter()
@@ -221,8 +249,15 @@ fn stft_wgpu_inverse_large_frame() {
         .map(|n| (std::f32::consts::TAU * n as f32 / SIGNAL_LEN as f32).sin())
         .collect();
 
-    let plan = StftWgpuPlan::new(FramePlan::new(FRAME_LEN, HOP_LEN));
-    let cpu_plan = crate::StftPlan::new(FRAME_LEN, HOP_LEN).expect("cpu plan");
+    let plan = StftWgpuPlan::new(FramePlan::new(
+        crate::FrameLength::new(FRAME_LEN).expect("frame"),
+        crate::HopLength::new(HOP_LEN).expect("hop"),
+    ));
+    let cpu_plan = crate::StftPlan::new(
+        crate::FrameLength::new(FRAME_LEN).expect("frame"),
+        crate::HopLength::new(HOP_LEN).expect("hop"),
+    )
+    .expect("cpu plan");
     let signal_f64 = Array1::from(signal_f32.iter().map(|&x| x as f64).collect::<Vec<_>>());
     let cpu_spectrum = cpu_plan.forward(&signal_f64).expect("cpu forward");
     let gpu_spectrum: Vec<Complex32> = cpu_spectrum
@@ -272,9 +307,16 @@ fn stft_wgpu_inverse_non_power_of_two_400() {
     let signal_f64: leto::Array1<f64> =
         leto::Array1::from(signal_f32.iter().map(|&x| x as f64).collect::<Vec<_>>());
 
-    let plan = StftWgpuPlan::new(FramePlan::new(FRAME_LEN, HOP_LEN));
+    let plan = StftWgpuPlan::new(FramePlan::new(
+        crate::FrameLength::new(FRAME_LEN).expect("frame"),
+        crate::HopLength::new(HOP_LEN).expect("hop"),
+    ));
 
-    let cpu_plan = crate::StftPlan::new(FRAME_LEN, HOP_LEN).expect("CPU plan");
+    let cpu_plan = crate::StftPlan::new(
+        crate::FrameLength::new(FRAME_LEN).expect("frame"),
+        crate::HopLength::new(HOP_LEN).expect("hop"),
+    )
+    .expect("CPU plan");
     let cpu_spectrum = cpu_plan.forward(&signal_f64).expect("CPU forward");
     let spectrum_f32: Vec<Complex32> = cpu_spectrum
         .iter()
@@ -307,7 +349,10 @@ fn stft_wgpu_inverse_refuses_a_hop_without_overlap() {
     let Some(backend) = backend() else {
         return;
     };
-    let plan = StftWgpuPlan::new(FramePlan::new(8, 8));
+    let plan = StftWgpuPlan::new(FramePlan::new(
+        crate::FrameLength::new(8).expect("frame"),
+        crate::HopLength::new(8).expect("hop"),
+    ));
     let frames = 1 + 16usize.div_ceil(8);
     let spectrum = vec![Complex32::new(1.0, 0.0); frames * 8];
     let error = backend

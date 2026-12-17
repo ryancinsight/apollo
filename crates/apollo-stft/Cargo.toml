@@ -1,6 +1,6 @@
 [package]
 name = "apollo-stft"
-version = "0.15.0"
+version = "0.16.0"
 rust-version.workspace = true
 edition = "2021"
 license = "MIT"
@@ -20,6 +20,7 @@ parallel = []
 mnemosyne-memory = []
 
 [dependencies]
+aequitas = { workspace = true, features = ["serde"] }
 hephaestus-core = { workspace = true, optional = true }
 hephaestus-wgpu = { workspace = true, optional = true }
 apollo-fft = { version = "0.33.0", path = "../apollo-fft" }

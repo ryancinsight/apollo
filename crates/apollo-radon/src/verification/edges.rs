@@ -7,7 +7,15 @@ use std::f64::consts::PI;
 fn truncated_detector_matches_dense_matrix_and_transpose() {
     for (m, n, ds) in [(4, 8, 1.0), (255, 5, 0.8), (256, 8, 1.0), (257, 1, 2.0)] {
         let angles: Vec<_> = (0..m).map(|i| PI * i as f64 / m as f64).collect();
-        let plan = RadonPlan::new(8, 8, angles.clone(), n, ds).expect("geometry");
+        let plan = RadonPlan::new(
+            8,
+            8,
+            crate::radians(angles.clone()),
+            n,
+            aequitas::systems::si::quantities::Length::<f64>::from_base(ds),
+            aequitas::systems::si::quantities::Length::<f64>::from_base(1.0),
+        )
+        .expect("geometry");
         let x = Array2::from_shape_fn([8, 8], |[r, c]| ((r * 11 + c * 7) % 13) as f64 - 6.0);
         let g = Array2::from_shape_fn([m, n], |[i, j]| ((i * 5 + j * 3) % 17) as f64 - 8.0);
         let mut ax = Array2::<f64>::zeros([m, n]);
@@ -48,7 +56,15 @@ fn truncated_detector_matches_dense_matrix_and_transpose() {
 fn single_bin_keeps_both_shoulders_and_excludes_support_limits() {
     // With spacing four the outer pixels project to +/-1 and their
     // immediate neighbours around zero project to +/-0.25.
-    let plan = RadonPlan::new(1, 9, vec![0.0], 1, 4.0).expect("geometry");
+    let plan = RadonPlan::new(
+        1,
+        9,
+        crate::radians([0.0]),
+        1,
+        aequitas::systems::si::quantities::Length::<f64>::from_base(4.0),
+        aequitas::systems::si::quantities::Length::<f64>::from_base(1.0),
+    )
+    .expect("geometry");
     let g = Sinogram::new(Array2::from_shape_fn([1, 1], |_| 1.0));
     let b = plan.backproject(&g).expect("adjoint");
     for (j, w) in [0.0, 0.25, 0.5, 0.75, 1.0, 0.75, 0.5, 0.25, 0.0]

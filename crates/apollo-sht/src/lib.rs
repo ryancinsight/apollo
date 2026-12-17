@@ -16,6 +16,7 @@ mod verification;
 
 pub use application::execution::plan::sht::{ShtComplexStorage, ShtPlan, ShtRealStorage};
 pub use domain::contracts::error::{ShtError, ShtResult};
+pub use domain::metadata::direction::{Azimuth, PolarAngle};
 pub use domain::metadata::grid::SphericalGridSpec;
 pub use domain::spectrum::coefficients::SphericalHarmonicCoefficients;
 pub use infrastructure::kernel::laplace_beltrami::laplace_beltrami_eigenvalue;

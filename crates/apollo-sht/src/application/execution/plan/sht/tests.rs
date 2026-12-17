@@ -33,9 +33,20 @@ fn hermes_forward_mode_sum_matches_scalar_formula_at_threshold() {
     let theta = plan.theta(3);
 
     for (degree, order) in [(0, 0), (1, -1), (2, 1), (3, 3)] {
-        let expected = sht_forward_mode_sum(&row, degree, order, theta, plan.grid().longitudes());
-        let actual =
-            sht_forward_mode_sum_hermes(lanes, degree, order, theta, plan.grid().longitudes());
+        let expected = sht_forward_mode_sum(
+            &row,
+            degree,
+            order,
+            theta.radians(),
+            plan.grid().longitudes(),
+        );
+        let actual = sht_forward_mode_sum_hermes(
+            lanes,
+            degree,
+            order,
+            theta.radians(),
+            plan.grid().longitudes(),
+        );
         assert_abs_diff_eq!(actual.re, expected.re, epsilon = 1.0e-11);
         assert_abs_diff_eq!(actual.im, expected.im, epsilon = 1.0e-11);
     }
@@ -67,8 +78,9 @@ fn hermes_inverse_sample_matches_scalar_formula_at_threshold() {
     for (lat, lon) in [(0, 0), (5, 7), (15, 30)] {
         let theta = plan.theta(lat);
         let phi = plan.phi(lon);
-        let expected = sht_inverse_sample(&coefficients, &all_modes, theta, phi);
-        let actual = sht_inverse_sample_hermes(&lanes, &all_modes, theta, phi);
+        let expected =
+            sht_inverse_sample(&coefficients, &all_modes, theta.radians(), phi.radians());
+        let actual = sht_inverse_sample_hermes(&lanes, &all_modes, theta.radians(), phi.radians());
         assert_abs_diff_eq!(actual.re, expected.re, epsilon = 1.0e-11);
         assert_abs_diff_eq!(actual.im, expected.im, epsilon = 1.0e-11);
     }

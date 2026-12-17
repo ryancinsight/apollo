@@ -31,7 +31,7 @@ impl NufftWgpuBackend {
         let output = NufftGpuKernel::execute_type2_1d(
             &self.device,
             plan.domain().n,
-            plan.domain().length() as f32,
+            plan.domain().length_base() as f32,
             fourier_coeffs,
             positions,
         )?;
@@ -126,7 +126,7 @@ impl NufftWgpuBackend {
         validate_usize_to_u32(grid.ny)?;
         validate_usize_to_u32(grid.nz)?;
         validate_usize_to_u32(positions.len())?;
-        let (lx, ly, lz) = grid.lengths();
+        let (lx, ly, lz) = grid.lengths_base();
         let coefficients: Vec<Complex32> = modes.iter().copied().collect();
         let output = NufftGpuKernel::execute_type2_3d(
             &self.device,

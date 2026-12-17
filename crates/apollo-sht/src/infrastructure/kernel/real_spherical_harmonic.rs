@@ -198,8 +198,12 @@ impl RealSphericalHarmonicBasis {
     ///
     /// Returns a typed error for invalid angles, non-finite evaluation, or
     /// allocation failure.
-    pub fn evaluate(&self, theta: f64, phi: f64) -> Result<Vec<f64>, RealShError> {
-        validate_angles(theta, phi)?;
+    pub fn evaluate(
+        &self,
+        theta: crate::PolarAngle,
+        phi: crate::Azimuth,
+    ) -> Result<Vec<f64>, RealShError> {
+        validate_angles(theta.radians(), phi.radians())?;
         let mut values = Vec::new();
         values.try_reserve_exact(self.lm_table.len()).map_err(|_| {
             RealShError::AllocationFailed {
@@ -222,7 +226,10 @@ impl RealSphericalHarmonicBasis {
     /// normalized in binary64 arithmetic.
     pub fn evaluate_at_direction(&self, direction: &[f64; 3]) -> Result<Vec<f64>, RealShError> {
         let (theta, phi) = cartesian_to_spherical(direction)?;
-        self.evaluate(theta, phi)
+        self.evaluate(
+            crate::PolarAngle::from_radians(theta),
+            crate::Azimuth::from_radians(phi),
+        )
     }
 
     /// Build `B[i, k] = R_l(k)^m(k)(direction_i)` as one row-major allocation.
@@ -247,6 +254,8 @@ impl RealSphericalHarmonicBasis {
 
         for direction in directions {
             let (theta, phi) = cartesian_to_spherical(direction)?;
+            let theta = crate::PolarAngle::from_radians(theta);
+            let phi = crate::Azimuth::from_radians(phi);
             for &(degree, order) in &self.lm_table {
                 values.push(real_spherical_harmonic(degree, order, theta, phi)?);
             }
@@ -275,14 +284,14 @@ impl RealSphericalHarmonicBasis {
 pub fn real_spherical_harmonic(
     degree: usize,
     order: isize,
-    theta: f64,
-    phi: f64,
+    theta: crate::PolarAngle,
+    phi: crate::Azimuth,
 ) -> Result<f64, RealShError> {
     validate_degree(degree)?;
     if order.unsigned_abs() > degree {
         return Err(RealShError::InvalidOrder { degree, order });
     }
-    validate_angles(theta, phi)?;
+    validate_angles(theta.radians(), phi.radians())?;
 
     let harmonic = spherical_harmonic(degree, order.unsigned_abs() as isize, theta, phi);
     let value = match order.cmp(&0) {
@@ -336,7 +345,7 @@ fn cartesian_to_spherical(direction: &[f64; 3]) -> Result<(f64, f64), RealShErro
     let theta = z.clamp(-1.0, 1.0).acos();
     let phi = f64::atan2(y, x);
     let phi = if phi < 0.0 {
-        phi + std::f64::consts::TAU
+        phi + crate::domain::metadata::direction::full_turn_radians()
     } else {
         phi
     };

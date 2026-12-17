@@ -1,10 +1,12 @@
 use crate::domain::report::{BenchmarkReport, PrecisionBenchmarkReport, PrecisionRunReport};
 use crate::infrastructure::dft_reference::{dft_1d_array, dft_3d_real};
 use crate::infrastructure::numpy::benchmark_fft;
+use aequitas::systems::si::quantities::Length;
 use apollo_fft::F16;
 use apollo_fft::{fft_1d_array, ifft_1d_array};
 use apollo_nufft::{
-    nufft_type1_1d, nufft_type1_1d_fast, nufft_type1_3d_fast, UniformDomain1D, UniformGrid3D,
+    metre_displacements, nufft_type1_1d, nufft_type1_1d_fast, nufft_type1_3d_fast,
+    position3_from_metres, AxisSpacing, GridShape, UniformDomain1D, UniformGrid3D,
     DEFAULT_NUFFT_KERNEL_WIDTH,
 };
 use eunomia::Complex64;
@@ -55,20 +57,33 @@ pub fn run_benchmark_suite() -> SuiteResult<BenchmarkReport> {
     let signal_shape = [signal.size()];
     let numpy_bench = benchmark_fft(&signal_shape[..], signal.as_slice().unwrap_or(&[]), 1).ok();
 
-    let domain = UniformDomain1D::new(32, 0.05)?;
+    let domain = UniformDomain1D::new(32, Length::from_base(0.05))?;
+    let length = domain.length().into_base();
     let positions: Vec<f64> = (0..20)
-        .map(|i| (i as f64 * 0.137).rem_euclid(domain.length()))
+        .map(|i| (i as f64 * 0.137).rem_euclid(length))
         .collect();
     let values: Vec<Complex64> = (0..20)
         .map(|i| Complex64::new((0.3 * i as f64).cos(), (0.2 * i as f64).sin()))
         .collect();
     let nufft_exact_type1_1d_ms = elapsed_ms(|| {
-        let _ = nufft_type1_1d(&positions, &values, domain);
+        let _ = nufft_type1_1d(metre_displacements(&positions), &values, domain);
     });
     let nufft_fast_type1_1d_ms = elapsed_ms(|| {
-        let _ = nufft_type1_1d_fast(&positions, &values, domain, DEFAULT_NUFFT_KERNEL_WIDTH);
+        let _ = nufft_type1_1d_fast(
+            metre_displacements(&positions),
+            &values,
+            domain,
+            DEFAULT_NUFFT_KERNEL_WIDTH,
+        );
     });
-    let grid = UniformGrid3D::new(8, 8, 8, 0.125, 0.125, 0.125)?;
+    let grid = UniformGrid3D::new(
+        GridShape { x: 8, y: 8, z: 8 },
+        AxisSpacing {
+            x: Length::from_base(0.125),
+            y: Length::from_base(0.125),
+            z: Length::from_base(0.125),
+        },
+    )?;
     let points: Vec<(f64, f64, f64)> = (0..12)
         .map(|i| {
             (
@@ -79,7 +94,12 @@ pub fn run_benchmark_suite() -> SuiteResult<BenchmarkReport> {
         })
         .collect();
     let nufft_fast_type1_3d_ms = elapsed_ms(|| {
-        let _ = nufft_type1_3d_fast(&points, &values[..12], grid, DEFAULT_NUFFT_KERNEL_WIDTH);
+        let _ = nufft_type1_3d_fast(
+            position3_from_metres(&points),
+            &values[..12],
+            grid,
+            DEFAULT_NUFFT_KERNEL_WIDTH,
+        );
     });
 
     Ok(BenchmarkReport {

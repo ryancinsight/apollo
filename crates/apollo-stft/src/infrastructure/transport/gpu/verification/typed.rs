@@ -18,7 +18,10 @@ fn stft_wgpu_typed_mixed_storage() {
     let signal_f16: Vec<F16> = signal_f32.iter().map(|&x| F16::from_f32(x)).collect();
     // Represented input: F16 promoted back to f32 (round-trip defines the reference).
     let represented: Vec<f32> = signal_f16.iter().map(|v| v.to_f32()).collect();
-    let plan = StftWgpuPlan::new(FramePlan::new(4, 2));
+    let plan = StftWgpuPlan::new(FramePlan::new(
+        crate::FrameLength::new(4).expect("frame"),
+        crate::HopLength::new(2).expect("hop"),
+    ));
     // frame_count = 1 + 8.div_ceil(2) = 5; output_len = 5 * 4 = 20.
     let f32_result = backend
         .execute_forward(&plan, &represented)
@@ -61,7 +64,10 @@ fn stft_wgpu_leto_forward_and_inverse() {
         0.0, 1.0, 0.0, -1.0, 0.25, 0.75, -0.25, -0.75, 0.0, 1.0, 0.0, -1.0, 0.25, 0.75, -0.25,
         -0.75,
     ];
-    let plan = StftWgpuPlan::new(FramePlan::new(8, 4));
+    let plan = StftWgpuPlan::new(FramePlan::new(
+        crate::FrameLength::new(8).expect("frame"),
+        crate::HopLength::new(4).expect("hop"),
+    ));
     let leto_signal = leto::Array1::from_shape_vec([signal.len()], signal.clone()).expect("signal");
 
     let expected_forward = backend
@@ -109,7 +115,10 @@ fn stft_wgpu_leto_strided_forward() {
         .slice_with::<1>(&[SliceArg::range(Some(0), None, 2)])
         .expect("strided signal");
 
-    let plan = StftWgpuPlan::new(FramePlan::new(8, 4));
+    let plan = StftWgpuPlan::new(FramePlan::new(
+        crate::FrameLength::new(8).expect("frame"),
+        crate::HopLength::new(4).expect("hop"),
+    ));
     let expected = backend
         .execute_forward(&plan, &logical)
         .expect("slice forward");
@@ -128,7 +137,10 @@ fn stft_wgpu_typed_leto() {
         .into_iter()
         .map(F16::from_f32)
         .collect();
-    let plan = StftWgpuPlan::new(FramePlan::new(4, 2));
+    let plan = StftWgpuPlan::new(FramePlan::new(
+        crate::FrameLength::new(4).expect("frame"),
+        crate::HopLength::new(2).expect("hop"),
+    ));
     let frame_count = 1 + signal_f16.len().div_ceil(plan.payload().hop_len());
     let output_len = frame_count * plan.payload().frame_len();
 
@@ -200,7 +212,10 @@ fn stft_wgpu_typed_profile_mismatch() {
         F16::from_f32(0.0),
         F16::from_f32(-1.0),
     ];
-    let plan = StftWgpuPlan::new(FramePlan::new(4, 2));
+    let plan = StftWgpuPlan::new(FramePlan::new(
+        crate::FrameLength::new(4).expect("frame"),
+        crate::HopLength::new(2).expect("hop"),
+    ));
     let frame_count = 1 + signal_f16.len().div_ceil(plan.payload().hop_len());
     let output_len = frame_count * plan.payload().frame_len();
     let mut out: Vec<[F16; 2]> = vec![[F16::from_f32(0.0), F16::from_f32(0.0)]; output_len];

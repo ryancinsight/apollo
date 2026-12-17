@@ -1,6 +1,6 @@
 //! Uniform periodic domain descriptors for NUFFT plans.
 
-use aequitas::systems::si::quantities::Length;
+use aequitas::systems::si::quantities::{AngularWavenumber, Length};
 use gaia_cartesian::uniform_displacement;
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
@@ -25,101 +25,146 @@ impl NufftMetadataError {
 }
 
 /// Uniform 1D periodic domain descriptor used by NUFFT surfaces.
+///
+/// `dx` is a displacement. Sample coordinates that use this domain are the
+/// same kind of displacement from the domain origin.
+///
+/// TODO(aequitas#212): replace these `Length` displacements with the affine
+/// position type once aequitas distinguishes a position from a displacement.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 pub struct UniformDomain1D {
     /// Number of uniform samples or Fourier bins.
-    pub n: usize,
-    /// Spatial step size.
-    pub dx: f64,
+    pub(crate) n: usize,
+    /// Spatial step, stored in metres.
+    pub(crate) dx: Length<f64>,
 }
 
 impl UniformDomain1D {
     /// Create a validated 1D uniform domain descriptor.
-    pub fn new(n: usize, dx: f64) -> Result<Self, NufftMetadataError> {
-        Self::try_new_typed(n, Length::from_base(dx))
-    }
-
-    /// Create a periodic domain from a typed spatial step.
     ///
     /// # Errors
     ///
     /// Returns an error for an empty domain or a nonpositive or nonfinite step.
-    pub fn try_new_typed(n: usize, dx: Length<f64>) -> Result<Self, NufftMetadataError> {
-        let dx = *dx.as_base();
+    pub fn new(n: usize, dx: Length<f64>) -> Result<Self, NufftMetadataError> {
+        let step = *dx.as_base();
         if n == 0 {
             return Err(NufftMetadataError::validation("n", n, "must be > 0"));
         }
-        if !dx.is_finite() || dx <= 0.0 {
+        if !step.is_finite() || step <= 0.0 {
             return Err(NufftMetadataError::validation(
                 "dx",
-                dx,
+                step,
                 "must be finite and > 0",
             ));
         }
         Ok(Self { n, dx })
     }
 
-    /// Return the physical periodic domain length.
+    /// Number of uniform samples or Fourier bins.
     #[must_use]
-    pub fn length(self) -> f64 {
-        *self.length_typed().as_base()
+    pub const fn n(self) -> usize {
+        self.n
     }
 
-    /// Return the physical periodic domain length as an SI quantity.
+    /// Spatial step.
     #[must_use]
-    pub fn length_typed(self) -> Length<f64> {
-        uniform_displacement(self.n as f64, Length::from_base(self.dx))
+    pub const fn spacing(self) -> Length<f64> {
+        self.dx
     }
+
+    /// Physical periodic domain length `n · dx`.
+    #[must_use]
+    pub fn length(self) -> Length<f64> {
+        uniform_displacement(self.n as f64, self.dx)
+    }
+
+    /// [`Self::length`] in metres.
+    #[must_use]
+    pub(crate) fn length_base(self) -> f64 {
+        *self.length().as_base()
+    }
+}
+
+/// Axis counts of a 3D NUFFT grid, named so `x`, `y` and `z` cannot be
+/// swapped by argument position.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct GridShape {
+    /// Sample count along x.
+    pub x: usize,
+    /// Sample count along y.
+    pub y: usize,
+    /// Sample count along z.
+    pub z: usize,
+}
+
+/// Per-axis spacing of a 3D NUFFT grid.
+///
+/// Each spacing is a displacement. A position on the grid is a displacement
+/// from the domain origin along the same axis.
+///
+/// TODO(aequitas#212): an affine position type would own coordinates that are
+/// not displacements.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+pub struct AxisSpacing {
+    /// Spacing along x.
+    pub x: Length<f64>,
+    /// Spacing along y.
+    pub y: Length<f64>,
+    /// Spacing along z.
+    pub z: Length<f64>,
+}
+
+/// One non-uniform 3D sample, as displacements from the domain origin.
+///
+/// Field order is the grid axis order: `x`, then `y`, then `z`.
+///
+/// TODO(aequitas#212): replace `Length` with the affine position type.
+#[derive(Debug, Clone, Copy, PartialEq)]
+#[repr(C)]
+pub struct SamplePosition3D {
+    /// Displacement along x.
+    pub x: Length<f64>,
+    /// Displacement along y.
+    pub y: Length<f64>,
+    /// Displacement along z.
+    pub z: Length<f64>,
 }
 
 /// Uniform 3D periodic grid descriptor used by NUFFT surfaces.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 pub struct UniformGrid3D {
     /// X dimension.
-    pub nx: usize,
+    pub(crate) nx: usize,
     /// Y dimension.
-    pub ny: usize,
+    pub(crate) ny: usize,
     /// Z dimension.
-    pub nz: usize,
+    pub(crate) nz: usize,
     /// X spacing.
-    pub dx: f64,
+    pub(crate) dx: Length<f64>,
     /// Y spacing.
-    pub dy: f64,
+    pub(crate) dy: Length<f64>,
     /// Z spacing.
-    pub dz: f64,
+    pub(crate) dz: Length<f64>,
 }
 
 impl UniformGrid3D {
     /// Create a validated 3D uniform grid descriptor.
-    pub fn new(
-        nx: usize,
-        ny: usize,
-        nz: usize,
-        dx: f64,
-        dy: f64,
-        dz: f64,
-    ) -> Result<Self, NufftMetadataError> {
-        Self::try_new_typed([nx, ny, nz], [dx, dy, dz].map(Length::from_base))
-    }
-
-    /// Create a periodic grid from typed per-axis spacings.
     ///
     /// # Errors
     ///
     /// Returns an error for an empty axis or a nonpositive or nonfinite spacing.
-    pub fn try_new_typed(
-        [nx, ny, nz]: [usize; 3],
-        spacing: [Length<f64>; 3],
-    ) -> Result<Self, NufftMetadataError> {
-        let [dx, dy, dz] = spacing.map(|step| *step.as_base());
-        if nx == 0 {
-            return Err(NufftMetadataError::validation("nx", nx, "must be > 0"));
+    pub fn new(shape: GridShape, spacing: AxisSpacing) -> Result<Self, NufftMetadataError> {
+        let dx = *spacing.x.as_base();
+        let dy = *spacing.y.as_base();
+        let dz = *spacing.z.as_base();
+        if shape.x == 0 {
+            return Err(NufftMetadataError::validation("nx", shape.x, "must be > 0"));
         }
-        if ny == 0 {
-            return Err(NufftMetadataError::validation("ny", ny, "must be > 0"));
+        if shape.y == 0 {
+            return Err(NufftMetadataError::validation("ny", shape.y, "must be > 0"));
         }
-        if nz == 0 {
-            return Err(NufftMetadataError::validation("nz", nz, "must be > 0"));
+        if shape.z == 0 {
+            return Err(NufftMetadataError::validation("nz", shape.z, "must be > 0"));
         }
         for (field, value) in [("dx", dx), ("dy", dy), ("dz", dz)] {
             if !value.is_finite() || value <= 0.0 {
@@ -131,28 +176,81 @@ impl UniformGrid3D {
             }
         }
         Ok(Self {
-            nx,
-            ny,
-            nz,
-            dx,
-            dy,
-            dz,
+            nx: shape.x,
+            ny: shape.y,
+            nz: shape.z,
+            dx: spacing.x,
+            dy: spacing.y,
+            dz: spacing.z,
         })
     }
 
-    /// Return the physical domain lengths.
+    /// Sample count along x.
     #[must_use]
-    pub fn lengths(self) -> (f64, f64, f64) {
-        let [x, y, z] = self.lengths_typed();
-        (*x.as_base(), *y.as_base(), *z.as_base())
+    pub const fn nx(self) -> usize {
+        self.nx
     }
 
-    /// Return the physical periodic domain lengths as SI quantities.
+    /// Sample count along y.
     #[must_use]
-    pub fn lengths_typed(self) -> [Length<f64>; 3] {
-        [(self.nx, self.dx), (self.ny, self.dy), (self.nz, self.dz)]
-            .map(|(count, step)| uniform_displacement(count as f64, Length::from_base(step)))
+    pub const fn ny(self) -> usize {
+        self.ny
     }
+
+    /// Sample count along z.
+    #[must_use]
+    pub const fn nz(self) -> usize {
+        self.nz
+    }
+
+    /// Spacing along x, y and z.
+    #[must_use]
+    pub const fn spacing(self) -> AxisSpacing {
+        AxisSpacing {
+            x: self.dx,
+            y: self.dy,
+            z: self.dz,
+        }
+    }
+
+    /// Physical periodic domain lengths `n · dx` on each axis.
+    #[must_use]
+    pub fn lengths(self) -> [Length<f64>; 3] {
+        [
+            uniform_displacement(self.nx as f64, self.dx),
+            uniform_displacement(self.ny as f64, self.dy),
+            uniform_displacement(self.nz as f64, self.dz),
+        ]
+    }
+
+    /// [`Self::lengths`] in metres, in axis order `(x, y, z)`.
+    #[must_use]
+    pub(crate) fn lengths_base(self) -> (f64, f64, f64) {
+        let [x, y, z] = self.lengths();
+        (*x.as_base(), *y.as_base(), *z.as_base())
+    }
+}
+
+/// Angular wavenumber `2π / length` in radians per metre.
+///
+/// The factor `2π` is [`AngularWavenumber::from_wavelength`]. For every finite
+/// positive length this is bit-identical to `2 * π / length`, because binary64
+/// `τ` is exactly `2 * π` and division by a common positive length preserves
+/// that equality.
+#[must_use]
+pub(crate) fn radians_per_metre(length: f64) -> f64 {
+    AngularWavenumber::from_wavelength(Length::from_base(length)).into_base()
+}
+
+/// One full turn in radians: the angular wavenumber of a unit wavenumber.
+///
+/// Bit-identical to `2 * π` when that product equals τ, which the unit test
+/// pins. Kernels that historically multiplied by `2π` before dividing by a
+/// length keep that association.
+#[must_use]
+pub(crate) fn full_turn_radians() -> f64 {
+    use aequitas::systems::si::quantities::Wavenumber;
+    *AngularWavenumber::from_wavenumber(Wavenumber::from_base(1.0)).as_base()
 }
 
 #[cfg(test)]
@@ -164,19 +262,54 @@ mod tests {
     fn normalized_and_typed_periodic_lengths_include_every_interval() {
         let mm = Length::from_unit::<Millimeter>;
         let m = Length::from_unit::<Meter>;
-        let axis = UniformDomain1D::try_new_typed(1, mm(125.0)).expect("one valid periodic sample");
-        assert_eq!(axis.length().to_bits(), 0.125_f64.to_bits());
+        let axis = UniformDomain1D::new(1, mm(125.0)).expect("one valid periodic sample");
+        assert_eq!(axis.length_base().to_bits(), 0.125_f64.to_bits());
         assert_eq!(
-            axis.length_typed().in_unit::<Millimeter>().to_bits(),
+            axis.length().in_unit::<Millimeter>().to_bits(),
             125.0_f64.to_bits()
         );
-        let grid = UniformGrid3D::try_new_typed([3, 4, 1], [m(0.25), mm(125.0), m(2.0)])
-            .expect("positive mixed-unit spacings");
-        let (x, y, z) = grid.lengths();
+        assert_eq!(
+            axis.spacing().in_unit::<Millimeter>().to_bits(),
+            125.0_f64.to_bits()
+        );
+        let grid = UniformGrid3D::new(
+            GridShape { x: 3, y: 4, z: 1 },
+            AxisSpacing {
+                x: m(0.25),
+                y: mm(125.0),
+                z: m(2.0),
+            },
+        )
+        .expect("positive mixed-unit spacings");
+        let (x, y, z) = grid.lengths_base();
         assert_eq!(
             [x, y, z].map(f64::to_bits),
             [0.75_f64, 0.5, 2.0].map(f64::to_bits)
         );
-        assert!(UniformGrid3D::try_new_typed([1, 0, 1], [m(1.0); 3]).is_err());
+        assert!(UniformGrid3D::new(
+            GridShape { x: 1, y: 0, z: 1 },
+            AxisSpacing {
+                x: m(1.0),
+                y: m(1.0),
+                z: m(1.0),
+            },
+        )
+        .is_err());
+    }
+
+    #[test]
+    fn angular_wavenumber_matches_two_pi_over_length_bits() {
+        assert_eq!(
+            full_turn_radians().to_bits(),
+            (2.0 * std::f64::consts::PI).to_bits()
+        );
+        for length in [0.125_f64, 0.5, 1.0, 2.0, std::f64::consts::PI] {
+            let typed = radians_per_metre(length);
+            let historical = 2.0 * std::f64::consts::PI / length;
+            assert_eq!(typed.to_bits(), historical.to_bits(), "length {length}");
+            let associated = full_turn_radians() * 3.0 * 0.25 / length;
+            let historical_product = 2.0 * std::f64::consts::PI * 3.0 * 0.25 / length;
+            assert_eq!(associated.to_bits(), historical_product.to_bits());
+        }
     }
 }

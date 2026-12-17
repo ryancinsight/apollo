@@ -23,7 +23,9 @@ mod verification;
 pub use application::execution::plan::cwt::CwtPlan;
 pub use application::execution::plan::dwt::{DwtLetoCoefficients, DwtPlan, WaveletStorage};
 pub use domain::contracts::error::{WaveletError, WaveletResult};
-pub use domain::metadata::wavelet::{ContinuousWavelet, DiscreteWavelet};
+pub use domain::metadata::wavelet::{
+    morlet_carrier, ContinuousWavelet, DiscreteWavelet, WaveletScale,
+};
 pub use domain::spectrum::coefficients::{CwtCoefficients, DwtCoefficients};
 
 #[cfg(feature = "wgpu")]

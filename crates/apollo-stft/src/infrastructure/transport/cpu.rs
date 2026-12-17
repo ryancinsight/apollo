@@ -8,8 +8,8 @@ use leto::Array1;
 /// Constructs a `StftPlan` with the given parameters and calls `forward`.
 pub fn stft(
     signal: &Array1<f64>,
-    frame_len: usize,
-    hop_len: usize,
+    frame_len: crate::FrameLength,
+    hop_len: crate::HopLength,
 ) -> StftResult<Array1<Complex64>> {
     StftPlan::new(frame_len, hop_len)?.forward(signal)
 }
@@ -17,8 +17,8 @@ pub fn stft(
 /// Forward STFT convenience wrapper for Leto signal views.
 pub fn stft_leto(
     signal: leto::ArrayView1<'_, f64>,
-    frame_len: usize,
-    hop_len: usize,
+    frame_len: crate::FrameLength,
+    hop_len: crate::HopLength,
 ) -> StftResult<leto::Array<Complex64, leto::MnemosyneStorage<Complex64>, 1>> {
     StftPlan::new(frame_len, hop_len)?.forward_leto(signal)
 }
@@ -28,8 +28,8 @@ pub fn stft_leto(
 /// Constructs a `StftPlan` with the given parameters and calls `inverse`.
 pub fn istft(
     spectrum: &Array1<Complex64>,
-    frame_len: usize,
-    hop_len: usize,
+    frame_len: crate::FrameLength,
+    hop_len: crate::HopLength,
     signal_len: usize,
 ) -> StftResult<Array1<f64>> {
     StftPlan::new(frame_len, hop_len)?.inverse(spectrum, signal_len)
@@ -38,8 +38,8 @@ pub fn istft(
 /// Inverse STFT convenience wrapper for Leto spectrum views.
 pub fn istft_leto(
     spectrum: leto::ArrayView1<'_, Complex64>,
-    frame_len: usize,
-    hop_len: usize,
+    frame_len: crate::FrameLength,
+    hop_len: crate::HopLength,
     signal_len: usize,
 ) -> StftResult<leto::Array<f64, leto::MnemosyneStorage<f64>, 1>> {
     StftPlan::new(frame_len, hop_len)?.inverse_leto(spectrum, signal_len)

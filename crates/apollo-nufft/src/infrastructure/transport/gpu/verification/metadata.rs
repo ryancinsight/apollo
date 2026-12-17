@@ -44,7 +44,11 @@ fn capabilities_advertise_all_fast_when_enabled() {
 
 #[test]
 fn plan_1d_preserves_validated_metadata() {
-    let domain = UniformDomain1D::new(16, 0.25).expect("domain");
+    let domain = UniformDomain1D::new(
+        16,
+        aequitas::systems::si::quantities::Length::from_base(0.25),
+    )
+    .expect("domain");
     let plan = NufftWgpuPlan1D::new(domain, 2, 6);
     assert_eq!(plan.domain(), domain);
     assert_eq!(plan.oversampling(), 2);
@@ -53,7 +57,15 @@ fn plan_1d_preserves_validated_metadata() {
 
 #[test]
 fn plan_3d_preserves_validated_metadata() {
-    let grid = UniformGrid3D::new(4, 8, 16, 0.1, 0.2, 0.3).expect("grid");
+    let grid = UniformGrid3D::new(
+        crate::GridShape { x: 4, y: 8, z: 16 },
+        crate::AxisSpacing {
+            x: aequitas::systems::si::quantities::Length::from_base(0.1),
+            y: aequitas::systems::si::quantities::Length::from_base(0.2),
+            z: aequitas::systems::si::quantities::Length::from_base(0.3),
+        },
+    )
+    .expect("grid");
     let plan = NufftWgpuPlan3D::new(grid, 2, 6);
     assert_eq!(plan.grid(), grid);
     assert_eq!(plan.oversampling(), 2);

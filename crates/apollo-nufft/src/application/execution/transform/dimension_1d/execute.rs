@@ -1,14 +1,15 @@
 //! Exact direct and fast 1D NUFFT executions.
 
 use super::{array1_from_vec, NufftComplexStorage, NufftPlan1D, DIRECT_PAR_OP_THRESHOLD};
-use crate::domain::metadata::grid::UniformDomain1D;
+use crate::domain::metadata::base_view::metre_values;
+use crate::domain::metadata::grid::{full_turn_radians, radians_per_metre, UniformDomain1D};
 use crate::infrastructure::kernel::kaiser_bessel::fft_signed_index;
 use crate::DEFAULT_NUFFT_OVERSAMPLING;
+use aequitas::systems::si::quantities::Length;
 use eunomia::Complex64;
 use leto::Array1;
 use mnemosyne::scratch::ScratchPool;
 use moirai::ParallelSliceMut;
-use std::f64::consts::PI;
 
 thread_local! {
     static DIRECT_WEIGHT_LANE_SCRATCH: ScratchPool<f64> = const { ScratchPool::new() };
@@ -32,6 +33,14 @@ pub(crate) fn write_typed_output<T: NufftComplexStorage>(source: &[Complex64], t
 /// Exact direct 1D type-1 NUFFT.
 #[must_use]
 pub fn nufft_type1_1d(
+    positions: &[Length<f64>],
+    values: &[Complex64],
+    domain: UniformDomain1D,
+) -> Array1<Complex64> {
+    nufft_type1_1d_metres(metre_values(positions), values, domain)
+}
+
+pub(crate) fn nufft_type1_1d_metres(
     positions: &[f64],
     values: &[Complex64],
     domain: UniformDomain1D,
@@ -41,7 +50,7 @@ pub fn nufft_type1_1d(
         values.len(),
         "positions/value length mismatch"
     );
-    let two_pi_over_l = 2.0 * PI / domain.length();
+    let two_pi_over_l = radians_per_metre(domain.length_base());
     let mut output = vec![Complex64::new(0.0, 0.0); domain.n];
     let work_items = domain.n.saturating_mul(positions.len());
     if work_items >= DIRECT_PAR_OP_THRESHOLD {
@@ -106,7 +115,7 @@ pub(crate) fn nufft_type2_sample(
         .enumerate()
         .fold(Complex64::new(0.0, 0.0), |acc, (k, &value)| {
             let k_signed = fft_signed_index(k, domain.n);
-            let angle = 2.0 * PI * k_signed as f64 * x / domain.length();
+            let angle = full_turn_radians() * k_signed as f64 * x / domain.length_base();
             acc + value * Complex64::new(angle.cos(), angle.sin())
         })
 }
@@ -114,6 +123,14 @@ pub(crate) fn nufft_type2_sample(
 /// Exact direct 1D type-2 NUFFT.
 #[must_use]
 pub fn nufft_type2_1d(
+    fourier_coeffs: &Array1<Complex64>,
+    positions: &[Length<f64>],
+    domain: UniformDomain1D,
+) -> Vec<Complex64> {
+    nufft_type2_1d_metres(fourier_coeffs, metre_values(positions), domain)
+}
+
+pub(crate) fn nufft_type2_1d_metres(
     fourier_coeffs: &Array1<Complex64>,
     positions: &[f64],
     domain: UniformDomain1D,
@@ -173,7 +190,7 @@ pub(crate) fn fill_type1_weight_lanes(
 }
 
 pub(crate) fn fill_type2_weight_lanes(lanes: &mut [f64], x: f64, domain: UniformDomain1D) {
-    let two_pi_over_l = 2.0 * PI / domain.length();
+    let two_pi_over_l = radians_per_metre(domain.length_base());
     for (k, lane_pair) in lanes.chunks_exact_mut(2).enumerate() {
         let k_signed = fft_signed_index(k, domain.n);
         let angle = two_pi_over_l * k_signed as f64 * x;
@@ -185,7 +202,7 @@ pub(crate) fn fill_type2_weight_lanes(lanes: &mut [f64], x: f64, domain: Uniform
 /// Fast 1D type-1 NUFFT convenience wrapper.
 #[must_use]
 pub fn nufft_type1_1d_fast(
-    positions: &[f64],
+    positions: &[Length<f64>],
     values: &[Complex64],
     domain: UniformDomain1D,
     kernel_width: usize,
@@ -197,7 +214,7 @@ pub fn nufft_type1_1d_fast(
 #[must_use]
 pub fn nufft_type2_1d_fast(
     fourier_coeffs: &Array1<Complex64>,
-    positions: &[f64],
+    positions: &[Length<f64>],
     domain: UniformDomain1D,
     kernel_width: usize,
 ) -> Vec<Complex64> {

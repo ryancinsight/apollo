@@ -26,7 +26,7 @@ mod verification;
 
 pub use application::execution::plan::mellin::{MellinPlan, MellinSpectrum, MellinStorage};
 pub use domain::contracts::error::{MellinError, MellinResult};
-pub use domain::metadata::scale::MellinScaleConfig;
+pub use domain::metadata::scale::{MellinExponent, MellinScaleConfig, ScaleInterval};
 pub use infrastructure::kernel::resample::{
     calculate_log_resample, exp_resample, inverse_log_frequency_spectrum, log_frequency_spectrum,
     mellin_moment,

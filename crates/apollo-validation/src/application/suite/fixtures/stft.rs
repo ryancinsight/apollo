@@ -20,7 +20,11 @@ pub(crate) fn stft_rectangular_window_impulse_frame_fixture() -> SuiteResult<Pub
     // Full output: [1,-1,1,-1, 0,0,0,0].
     // Reference: Cooley-Tukey (1965) DFT shift theorem X[k]=exp(-2πikn₀/N) for δ[n-n₀];
     //            Allen & Rabiner (1977) STFT centered-frame analysis.
-    let plan = StftPlan::with_window_values(4, 4, [1.0_f64, 1.0, 1.0, 1.0])?;
+    let plan = StftPlan::with_window_values(
+        apollo_stft::FrameLength::new(4).expect("frame"),
+        apollo_stft::HopLength::new(4).expect("hop"),
+        [1.0_f64, 1.0, 1.0, 1.0],
+    )?;
     let signal = Array1::from(vec![1.0_f64, 0.0, 0.0, 0.0]);
     let output = plan.forward(&signal)?;
     let actual: Vec<Complex64> = output.iter().copied().collect();
@@ -70,7 +74,10 @@ pub(crate) fn stft_rectangular_window_impulse_frame_fixture() -> SuiteResult<Pub
 /// Reference: Allen & Rabiner (1977) Proc. IEEE 65(11): weighted overlap-add synthesis;
 ///            Hann window COLA condition, Portnoff (1980) IEEE Trans. ASSP 28(1).
 pub(crate) fn stft_hann_wola_inverse_roundtrip_fixture() -> SuiteResult<PublishedFixtureReport> {
-    let plan = StftPlan::new(4, 2)?;
+    let plan = StftPlan::new(
+        apollo_stft::FrameLength::new(4).expect("frame"),
+        apollo_stft::HopLength::new(2).expect("hop"),
+    )?;
     let signal = Array1::from(vec![1.0_f64, 0.0, 0.0, 0.0]);
     let spectrum = plan.forward(&signal)?;
     let recovered = plan.inverse(&spectrum, 4)?;

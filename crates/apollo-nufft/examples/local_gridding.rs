@@ -92,7 +92,11 @@ fn line(gpu: &NufftWgpuBackend, clustered: bool) {
     const S: usize = 10_000;
     println!("n={N} samples={S} clustered={clustered}");
     let plan = gpu.plan_1d(
-        UniformDomain1D::new(N, 1.0 / N as f64).expect("positive line spacing"),
+        UniformDomain1D::new(
+            N,
+            aequitas::systems::si::quantities::Length::from_base(1.0 / N as f64),
+        )
+        .expect("positive line spacing"),
         2,
         6,
     );
@@ -156,7 +160,15 @@ fn volume(gpu: &NufftWgpuBackend) {
     println!("n={N}^3 samples={S}");
     let h = 1.0 / N as f64;
     let plan = gpu.plan_3d(
-        UniformGrid3D::new(N, N, N, h, h, h).expect("positive grid spacing"),
+        UniformGrid3D::new(
+            apollo_nufft::GridShape { x: N, y: N, z: N },
+            apollo_nufft::AxisSpacing {
+                x: aequitas::systems::si::quantities::Length::from_base(h),
+                y: aequitas::systems::si::quantities::Length::from_base(h),
+                z: aequitas::systems::si::quantities::Length::from_base(h),
+            },
+        )
+        .expect("positive grid spacing"),
         2,
         6,
     );
@@ -225,7 +237,15 @@ fn volume(gpu: &NufftWgpuBackend) {
 fn scale(gpu: &NufftWgpuBackend, n: usize, count: usize) {
     let spacing = 1.0 / n as f64;
     let plan = gpu.plan_3d(
-        UniformGrid3D::new(n, n, n, spacing, spacing, spacing).expect("unit cube"),
+        UniformGrid3D::new(
+            apollo_nufft::GridShape { x: n, y: n, z: n },
+            apollo_nufft::AxisSpacing {
+                x: aequitas::systems::si::quantities::Length::from_base(spacing),
+                y: aequitas::systems::si::quantities::Length::from_base(spacing),
+                z: aequitas::systems::si::quantities::Length::from_base(spacing),
+            },
+        )
+        .expect("unit cube"),
         2,
         6,
     );

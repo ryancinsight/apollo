@@ -22,7 +22,9 @@ use apollo_wavelet::infrastructure::kernel::continuous::convolution::CwtSpectrum
 use apollo_wavelet::ContinuousWavelet;
 use std::hint::black_box;
 
-const WAVELET: ContinuousWavelet = ContinuousWavelet::Morlet { omega0: 5.0 };
+const WAVELET: ContinuousWavelet = ContinuousWavelet::Morlet {
+    omega0: aequitas::systems::si::quantities::Angle::from_base(5.0),
+};
 const SCALE: f64 = 8.0;
 
 fn signal(len: usize) -> Vec<f64> {

@@ -51,7 +51,7 @@ impl RadonParams {
                     message: "detector count exceeds u32".to_owned(),
                 }
             })?,
-            detector_spacing: plan.detector_spacing() as f32,
+            detector_spacing: plan.detector_spacing().into_base() as f32,
             padding: [0; 3],
         })
     }
@@ -132,11 +132,13 @@ impl GpuTransformPlanner for RadonGpuKernel {
                     plan.cols(),
                     plan.angle_count(),
                     plan.detector_count(),
-                    plan.detector_spacing()
+                    plan.detector_spacing().into_base()
                 ),
             });
         }
-        if !plan.detector_spacing().is_finite() || plan.detector_spacing() <= 0.0 {
+        if !plan.detector_spacing().into_base().is_finite()
+            || plan.detector_spacing().into_base() <= 0.0
+        {
             return Err(WgpuError::InvalidPlan {
                 message: format!(
                     "invalid plan rows={}, cols={}, angles={}, detectors={}, spacing={}: detector spacing must be finite and positive",
@@ -144,7 +146,7 @@ impl GpuTransformPlanner for RadonGpuKernel {
                     plan.cols(),
                     plan.angle_count(),
                     plan.detector_count(),
-                    plan.detector_spacing()
+                    plan.detector_spacing().into_base()
                 ),
             });
         }
@@ -301,7 +303,10 @@ fn grid(len: usize) -> WgpuResult<DispatchGrid> {
     )?)
 }
 
-fn ramp_kernel(detector_count: usize, spacing: f64) -> Vec<f32> {
+fn ramp_kernel(
+    detector_count: usize,
+    spacing: aequitas::systems::si::quantities::Length<f64>,
+) -> Vec<f32> {
     let mut impulse = vec![0.0; detector_count];
     if let Some(first) = impulse.first_mut() {
         *first = 1.0;

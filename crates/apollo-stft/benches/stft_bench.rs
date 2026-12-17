@@ -43,7 +43,10 @@ fn bench_forward_fft(suite: &mut BenchmarkSuite) {
     };
 
     for &(frame_len, hop_len, signal_len) in PARAMETERS {
-        let plan = StftWgpuPlan::new(FramePlan::new(frame_len, hop_len));
+        let plan = StftWgpuPlan::new(FramePlan::new(
+            apollo_stft::FrameLength::new(frame_len).expect("frame"),
+            apollo_stft::HopLength::new(hop_len).expect("hop"),
+        ));
         let signal = analytical_signal(signal_len, frame_len);
         suite.run(
             BenchmarkCase::new("stft_forward_fft", "frame_len", frame_len),
@@ -64,7 +67,10 @@ fn bench_inverse_fft(suite: &mut BenchmarkSuite) {
     };
 
     for &(frame_len, hop_len, signal_len) in PARAMETERS {
-        let plan = StftWgpuPlan::new(FramePlan::new(frame_len, hop_len));
+        let plan = StftWgpuPlan::new(FramePlan::new(
+            apollo_stft::FrameLength::new(frame_len).expect("frame"),
+            apollo_stft::HopLength::new(hop_len).expect("hop"),
+        ));
         let signal = analytical_signal(signal_len, frame_len);
         let spectrum = backend
             .execute_forward(&plan, &signal)
@@ -92,7 +98,10 @@ fn bench_forward_reuse(suite: &mut BenchmarkSuite) {
     };
 
     for &(frame_len, hop_len, signal_len) in PARAMETERS {
-        let plan = StftWgpuPlan::new(FramePlan::new(frame_len, hop_len));
+        let plan = StftWgpuPlan::new(FramePlan::new(
+            apollo_stft::FrameLength::new(frame_len).expect("frame"),
+            apollo_stft::HopLength::new(hop_len).expect("hop"),
+        ));
         let signal = analytical_signal(signal_len, frame_len);
         suite.run(
             BenchmarkCase::new(
@@ -138,7 +147,10 @@ fn bench_inverse_reuse(suite: &mut BenchmarkSuite) {
     };
 
     for &(frame_len, hop_len, signal_len) in PARAMETERS {
-        let plan = StftWgpuPlan::new(FramePlan::new(frame_len, hop_len));
+        let plan = StftWgpuPlan::new(FramePlan::new(
+            apollo_stft::FrameLength::new(frame_len).expect("frame"),
+            apollo_stft::HopLength::new(hop_len).expect("hop"),
+        ));
         let signal = analytical_signal(signal_len, frame_len);
         let spectrum = backend
             .execute_forward(&plan, &signal)

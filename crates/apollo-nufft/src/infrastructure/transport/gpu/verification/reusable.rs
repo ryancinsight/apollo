@@ -53,7 +53,15 @@ fn reusable_workspaces_reject_foreign_devices_before_output_mutation() {
         return;
     };
     let foreign = backend().expect("an available adapter must create a second logical device");
-    let plan_1d = NufftWgpuPlan1D::new(UniformDomain1D::new(8, 0.25).expect("domain"), 2, 6);
+    let plan_1d = NufftWgpuPlan1D::new(
+        UniformDomain1D::new(
+            8,
+            aequitas::systems::si::quantities::Length::from_base(0.25),
+        )
+        .expect("domain"),
+        2,
+        6,
+    );
     let positions_1d = [0.0_f32, 0.25];
     let values_1d = [Complex32::new(1.0, 0.0), Complex32::new(-0.25, 0.5)];
     let coefficients_1d = [Complex32::new(0.5, -0.25); 8];
@@ -121,7 +129,15 @@ fn type1_rejects_input_length_mismatch() {
     let Some(backend) = backend() else {
         return;
     };
-    let plan = NufftWgpuPlan1D::new(UniformDomain1D::new(8, 0.25).expect("domain"), 2, 6);
+    let plan = NufftWgpuPlan1D::new(
+        UniformDomain1D::new(
+            8,
+            aequitas::systems::si::quantities::Length::from_base(0.25),
+        )
+        .expect("domain"),
+        2,
+        6,
+    );
     let error = backend
         .execute_type1_1d(&plan, &[0.0, 0.25], &[Complex32::new(1.0, 0.0)])
         .expect_err("length mismatch must fail");
@@ -133,7 +149,15 @@ fn fast_type1_reusable_1d_rejects_sample_capacity_overflow() {
     let Some(backend) = backend() else {
         return;
     };
-    let plan = NufftWgpuPlan1D::new(UniformDomain1D::new(8, 0.25).expect("domain"), 2, 6);
+    let plan = NufftWgpuPlan1D::new(
+        UniformDomain1D::new(
+            8,
+            aequitas::systems::si::quantities::Length::from_base(0.25),
+        )
+        .expect("domain"),
+        2,
+        6,
+    );
     let mut buffers =
         NufftGpuBuffers1D::new(backend.device(), &plan, 1).expect("provider buffer allocation");
     let mut output = vec![eunomia::Complex64::new(0.0, 0.0); 8];
@@ -153,7 +177,15 @@ fn fast_type1_reusable_1d_updates_logical_sample_count() {
     let Some(backend) = backend() else {
         return;
     };
-    let plan = NufftWgpuPlan1D::new(UniformDomain1D::new(8, 0.25).expect("domain"), 2, 6);
+    let plan = NufftWgpuPlan1D::new(
+        UniformDomain1D::new(
+            8,
+            aequitas::systems::si::quantities::Length::from_base(0.25),
+        )
+        .expect("domain"),
+        2,
+        6,
+    );
     let first_positions = [0.0_f32, 0.25, 0.5, 0.75];
     let first_values = [
         Complex32::new(1.0, 0.0),
@@ -200,7 +232,15 @@ fn fast_type2_reusable_1d_supports_more_samples_than_modes() {
     let Some(backend) = backend() else {
         return;
     };
-    let plan = NufftWgpuPlan1D::new(UniformDomain1D::new(8, 0.25).expect("domain"), 2, 6);
+    let plan = NufftWgpuPlan1D::new(
+        UniformDomain1D::new(
+            8,
+            aequitas::systems::si::quantities::Length::from_base(0.25),
+        )
+        .expect("domain"),
+        2,
+        6,
+    );
     let coefficients = [
         Complex32::new(1.0, 0.0),
         Complex32::new(0.5, -0.25),
@@ -246,7 +286,15 @@ fn fast_type1_reusable_3d_rejects_sample_capacity_overflow() {
     let Some(backend) = backend() else {
         return;
     };
-    let grid = UniformGrid3D::new(3, 2, 2, 0.5, 0.75, 1.0).expect("grid");
+    let grid = UniformGrid3D::new(
+        crate::GridShape { x: 3, y: 2, z: 2 },
+        crate::AxisSpacing {
+            x: aequitas::systems::si::quantities::Length::from_base(0.5),
+            y: aequitas::systems::si::quantities::Length::from_base(0.75),
+            z: aequitas::systems::si::quantities::Length::from_base(1.0),
+        },
+    )
+    .expect("grid");
     let plan = NufftWgpuPlan3D::new(grid, 2, 6);
     let mut buffers =
         NufftGpuBuffers3D::new(backend.device(), &plan, 1).expect("provider buffer allocation");

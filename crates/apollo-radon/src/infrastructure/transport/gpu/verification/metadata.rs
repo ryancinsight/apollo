@@ -39,14 +39,27 @@ fn capabilities_reflect_forward_and_inverse_surface() {
 
 #[test]
 fn plan_preserves_geometry_configuration() {
-    let plan = RadonWgpuPlan::new(GeometryPlan::new(8, 9, 3, 11, 0.5_f64));
+    let plan = RadonWgpuPlan::new(GeometryPlan::new(
+        8,
+        9,
+        3,
+        11,
+        aequitas::systems::si::quantities::Length::<f64>::from_base(0.5_f64),
+    ));
     assert_eq!(plan.payload().rows(), 8);
     assert_eq!(plan.payload().cols(), 9);
     assert_eq!(plan.payload().angle_count(), 3);
     assert_eq!(plan.payload().detector_count(), 11);
-    assert_eq!(plan.payload().detector_spacing(), 0.5);
+    assert_eq!(plan.payload().detector_spacing().into_base(), 0.5);
     assert!(!plan.is_empty());
-    assert!(RadonWgpuPlan::new(GeometryPlan::new(0, 9, 3, 11, 0.5_f64)).is_empty());
+    assert!(RadonWgpuPlan::new(GeometryPlan::new(
+        0,
+        9,
+        3,
+        11,
+        aequitas::systems::si::quantities::Length::<f64>::from_base(0.5_f64)
+    ))
+    .is_empty());
 }
 
 #[test]

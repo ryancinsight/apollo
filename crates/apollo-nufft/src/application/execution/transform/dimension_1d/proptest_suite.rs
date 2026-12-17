@@ -15,7 +15,7 @@ proptest! {
         re_parts  in prop::collection::vec(-1.0_f64..1.0_f64, 4),
         im_parts  in prop::collection::vec(-1.0_f64..1.0_f64, 4),
     ) {
-        let domain = UniformDomain1D::new(n, 1.0 / n as f64).unwrap();
+        let domain = UniformDomain1D::new(n, aequitas::systems::si::quantities::Length::from_base(1.0 / n as f64)).unwrap();
         // positions in [0, 0.99) ⊂ [0, length=1.0)
         let positions: Vec<f64> = pos_parts.iter().map(|&p| p * 0.99).collect();
         let values: Vec<Complex64> = re_parts
@@ -23,7 +23,7 @@ proptest! {
             .zip(im_parts.iter())
             .map(|(&re, &im)| Complex64::new(re, im))
             .collect();
-        let output = nufft_type1_1d(&positions, &values, domain);
+        let output = nufft_type1_1d(crate::metre_displacements(&positions), &values, domain);
         let expected_dc: Complex64 = values.iter().copied().sum();
         let err = (output[[0]] - expected_dc).norm();
         prop_assert!(
@@ -44,15 +44,15 @@ proptest! {
         re_parts  in prop::collection::vec(-1.0_f64..1.0_f64, 4),
         im_parts  in prop::collection::vec(-1.0_f64..1.0_f64, 4),
     ) {
-        let domain = UniformDomain1D::new(n, 1.0 / n as f64).unwrap();
+        let domain = UniformDomain1D::new(n, aequitas::systems::si::quantities::Length::from_base(1.0 / n as f64)).unwrap();
         let positions: Vec<f64> = pos_parts.iter().map(|&p| p * 0.99).collect();
         let values: Vec<Complex64> = re_parts
             .iter()
             .zip(im_parts.iter())
             .map(|(&re, &im)| Complex64::new(re, im))
             .collect();
-        let exact = nufft_type1_1d(&positions, &values, domain);
-        let fast  = nufft_type1_1d_fast(&positions, &values, domain, DEFAULT_NUFFT_KERNEL_WIDTH);
+        let exact = nufft_type1_1d(crate::metre_displacements(&positions), &values, domain);
+        let fast  = nufft_type1_1d_fast(crate::metre_displacements(&positions), &values, domain, DEFAULT_NUFFT_KERNEL_WIDTH);
         let scale = exact
             .iter()
             .map(|v| v.norm())
@@ -80,7 +80,7 @@ proptest! {
         re_parts  in prop::collection::vec(-1.0_f64..1.0_f64, 4),
         im_parts  in prop::collection::vec(-1.0_f64..1.0_f64, 4),
     ) {
-        let domain = UniformDomain1D::new(n, 1.0 / n as f64).unwrap();
+        let domain = UniformDomain1D::new(n, aequitas::systems::si::quantities::Length::from_base(1.0 / n as f64)).unwrap();
         let positions: Vec<f64> = pos_parts.iter().map(|&p| p * 0.99).collect();
         let values: Vec<Complex64> = re_parts
             .iter()
@@ -90,8 +90,8 @@ proptest! {
         let s = Complex64::new(f64::from(scalar), 0.0);
         let scaled_values: Vec<Complex64> = values.iter().map(|&v| s * v).collect();
         // lhs = T1(s·c);  rhs = s·T1(c)
-        let lhs      = nufft_type1_1d(&positions, &scaled_values, domain);
-        let rhs_base = nufft_type1_1d(&positions, &values,        domain);
+        let lhs      = nufft_type1_1d(crate::metre_displacements(&positions), &scaled_values, domain);
+        let rhs_base = nufft_type1_1d(crate::metre_displacements(&positions), &values,        domain);
         let rhs: Vec<Complex64> = rhs_base.iter().map(|&v| s * v).collect();
         let scale = rhs
             .iter()

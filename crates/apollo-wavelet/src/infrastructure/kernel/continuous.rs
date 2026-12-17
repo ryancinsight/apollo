@@ -27,6 +27,7 @@ pub fn mother_wavelet(wavelet: ContinuousWavelet, t: f64) -> f64 {
             normalization * (1.0 - t * t) * (-0.5 * t * t).exp()
         }
         ContinuousWavelet::Morlet { omega0 } => {
+            let omega0 = *omega0.as_base();
             let correction = (-0.5 * omega0 * omega0).exp();
             std::f64::consts::PI.powf(-0.25)
                 * ((omega0 * t).cos() - correction)
@@ -85,7 +86,9 @@ mod tests {
         let signal = (0..HERMES_CWT_LEN_THRESHOLD)
             .map(|index| (index as f64 * 0.01).sin() + (index % 7) as f64 * 0.125)
             .collect::<Vec<_>>();
-        let wavelet = ContinuousWavelet::Morlet { omega0: 5.0 };
+        let wavelet = ContinuousWavelet::Morlet {
+            omega0: crate::morlet_carrier(5.0),
+        };
         let scale = 3.5;
         let shift = HERMES_CWT_LEN_THRESHOLD / 3;
 

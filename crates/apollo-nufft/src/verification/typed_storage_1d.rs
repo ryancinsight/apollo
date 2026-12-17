@@ -24,7 +24,11 @@ use leto::Array1;
 /// - f32 storage with f64 profile returns `ApolloError::Validation { field: "precision_profile" }`
 #[test]
 fn typed_type1_1d_supports_complex64_complex32_and_f16_storage() {
-    let domain = UniformDomain1D::new(8, 0.25).expect("domain");
+    let domain = UniformDomain1D::new(
+        8,
+        aequitas::systems::si::quantities::Length::from_base(0.25),
+    )
+    .expect("domain");
     let sigma = DEFAULT_NUFFT_OVERSAMPLING;
     let kernel_width = DEFAULT_NUFFT_KERNEL_WIDTH;
     let plan = NufftPlan1D::new(domain, sigma, kernel_width);
@@ -40,13 +44,13 @@ fn typed_type1_1d_supports_complex64_complex32_and_f16_storage() {
     ];
 
     // Allocating reference (Complex64 owner path)
-    let expected64 = plan.type1(&positions, &values64);
+    let expected64 = plan.type1(crate::metre_displacements(&positions), &values64);
 
     // ── f64 path ──────────────────────────────────────────────────────
     let mut scratch = vec![Complex64::new(0.0, 0.0); m];
     let mut output64 = vec![Complex64::new(0.0, 0.0); n_out];
     plan.type1_typed_into(
-        &positions,
+        crate::metre_displacements(&positions),
         &values64,
         &mut scratch,
         &mut output64,
@@ -64,10 +68,10 @@ fn typed_type1_1d_supports_complex64_complex32_and_f16_storage() {
         .map(|v| Complex32::new(v.re as f32, v.im as f32))
         .collect();
     let represented32: Vec<Complex64> = values32.iter().copied().map(CpuStorage::to_cpu).collect();
-    let expected32 = plan.type1(&positions, &represented32);
+    let expected32 = plan.type1(crate::metre_displacements(&positions), &represented32);
     let mut output32 = vec![Complex32::new(0.0, 0.0); n_out];
     plan.type1_typed_into(
-        &positions,
+        crate::metre_displacements(&positions),
         &values32,
         &mut scratch,
         &mut output32,
@@ -93,10 +97,10 @@ fn typed_type1_1d_supports_complex64_complex32_and_f16_storage() {
         .map(|v| [F16::from_f32(v.re as f32), F16::from_f32(v.im as f32)])
         .collect();
     let represented16: Vec<Complex64> = values16.iter().copied().map(CpuStorage::to_cpu).collect();
-    let expected16 = plan.type1(&positions, &represented16);
+    let expected16 = plan.type1(crate::metre_displacements(&positions), &represented16);
     let mut output16 = vec![[F16::from_f32(0.0), F16::from_f32(0.0)]; n_out];
     plan.type1_typed_into(
-        &positions,
+        crate::metre_displacements(&positions),
         &values16,
         &mut scratch,
         &mut output16,
@@ -124,7 +128,7 @@ fn typed_type1_1d_supports_complex64_complex32_and_f16_storage() {
     let mut mismatch_output = vec![Complex32::new(0.0, 0.0); n_out];
     let err = plan
         .type1_typed_into(
-            &positions,
+            crate::metre_displacements(&positions),
             &values32,
             &mut scratch,
             &mut mismatch_output,
@@ -149,7 +153,11 @@ fn typed_type1_1d_supports_complex64_complex32_and_f16_storage() {
 /// - f32 storage with f64 profile returns `ApolloError::Validation { field: "precision_profile" }`
 #[test]
 fn typed_type2_1d_supports_complex64_complex32_and_f16_storage() {
-    let domain = UniformDomain1D::new(8, 0.25).expect("domain");
+    let domain = UniformDomain1D::new(
+        8,
+        aequitas::systems::si::quantities::Length::from_base(0.25),
+    )
+    .expect("domain");
     let sigma = DEFAULT_NUFFT_OVERSAMPLING;
     let kernel_width = DEFAULT_NUFFT_KERNEL_WIDTH;
     let plan = NufftPlan1D::new(domain, sigma, kernel_width);
@@ -163,17 +171,17 @@ fn typed_type2_1d_supports_complex64_complex32_and_f16_storage() {
         Complex64::new(-0.25, 0.8),
         Complex64::new(0.1, 0.1),
     ];
-    let coeffs64_array = plan.type1(&positions, &values64);
+    let coeffs64_array = plan.type1(crate::metre_displacements(&positions), &values64);
 
     // Allocating reference (Complex64 owner path)
-    let expected64 = plan.type2(&coeffs64_array, &positions);
+    let expected64 = plan.type2(&coeffs64_array, crate::metre_displacements(&positions));
 
     // ── f64 path ──────────────────────────────────────────────────────
     let mut scratch = vec![Complex64::new(0.0, 0.0); m];
     let mut output64 = vec![Complex64::new(0.0, 0.0); positions.len()];
     plan.type2_typed_into(
         coeffs64_array.as_slice().unwrap(),
-        &positions,
+        crate::metre_displacements(&positions),
         &mut scratch,
         &mut output64,
         PrecisionProfile::HIGH_ACCURACY_F64,
@@ -192,11 +200,11 @@ fn typed_type2_1d_supports_complex64_complex32_and_f16_storage() {
     let represented32: Vec<Complex64> = coeffs32.iter().copied().map(CpuStorage::to_cpu).collect();
     let represented32_array = Array1::from_shape_vec([represented32.len()], represented32)
         .expect("invariant: represented f32 coefficient length matches Array1 shape");
-    let expected32 = plan.type2(&represented32_array, &positions);
+    let expected32 = plan.type2(&represented32_array, crate::metre_displacements(&positions));
     let mut output32 = vec![Complex32::new(0.0, 0.0); positions.len()];
     plan.type2_typed_into(
         &coeffs32,
-        &positions,
+        crate::metre_displacements(&positions),
         &mut scratch,
         &mut output32,
         PrecisionProfile::LOW_PRECISION_F32,
@@ -223,11 +231,11 @@ fn typed_type2_1d_supports_complex64_complex32_and_f16_storage() {
     let represented16: Vec<Complex64> = coeffs16.iter().copied().map(CpuStorage::to_cpu).collect();
     let represented16_array = Array1::from_shape_vec([represented16.len()], represented16)
         .expect("invariant: represented F16 coefficient length matches Array1 shape");
-    let expected16 = plan.type2(&represented16_array, &positions);
+    let expected16 = plan.type2(&represented16_array, crate::metre_displacements(&positions));
     let mut output16 = vec![[F16::from_f32(0.0), F16::from_f32(0.0)]; positions.len()];
     plan.type2_typed_into(
         &coeffs16,
-        &positions,
+        crate::metre_displacements(&positions),
         &mut scratch,
         &mut output16,
         PrecisionProfile::MIXED_PRECISION_F16_F32,
@@ -255,7 +263,7 @@ fn typed_type2_1d_supports_complex64_complex32_and_f16_storage() {
     let err = plan
         .type2_typed_into(
             &coeffs32,
-            &positions,
+            crate::metre_displacements(&positions),
             &mut scratch,
             &mut mismatch_output,
             PrecisionProfile::HIGH_ACCURACY_F64,

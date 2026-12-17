@@ -84,8 +84,12 @@ pub(super) fn longitude_plan(n_lon: usize) -> Arc<FftPlan1D<f64>> {
 /// Real for every degree and order — the module derivation shows why — but
 /// carried as a complex value so the transform reads as the same expression
 /// the direct sum evaluates, rather than one that assumes the derivation.
-pub(super) fn harmonic_amplitude(degree: usize, order: isize, theta: f64) -> Complex64 {
-    spherical_harmonic(degree, order, theta, 0.0)
+pub(super) fn harmonic_amplitude(
+    degree: usize,
+    order: isize,
+    theta: crate::PolarAngle,
+) -> Complex64 {
+    spherical_harmonic(degree, order, theta, crate::Azimuth::from_radians(0.0))
 }
 
 /// The DFT bin carrying order `m`, aliased into `0..n_lon` exactly as the

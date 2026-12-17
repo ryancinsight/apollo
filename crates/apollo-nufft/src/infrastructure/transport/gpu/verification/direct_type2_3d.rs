@@ -41,7 +41,7 @@ fn type2_matches_cpu_exact_reference() {
         .map(|(x, y, z)| (*x as f64, *y as f64, *z as f64))
         .collect::<Vec<_>>();
     let expected = nufft_type2_3d(
-        &expected_positions,
+        crate::position3_from_metres(&expected_positions),
         &modes.mapv(|value| Complex64::new(value.re as f64, value.im as f64)),
         grid,
     );

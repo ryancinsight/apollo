@@ -15,7 +15,11 @@ use leto::Array1;
 /// - `(4, 6, 1e-8)`: higher oversampling, `β = π·0.875·12 ≈ 32.99`
 #[test]
 fn fast_1d_tracks_exact_at_varying_kernel_widths() {
-    let domain = UniformDomain1D::new(16, 0.125).expect("domain");
+    let domain = UniformDomain1D::new(
+        16,
+        aequitas::systems::si::quantities::Length::from_base(0.125),
+    )
+    .expect("domain");
     let positions = vec![0.1_f64, 0.5, 0.9, 1.4, 1.7];
     let values = vec![
         Complex64::new(1.0, 0.0),
@@ -24,12 +28,13 @@ fn fast_1d_tracks_exact_at_varying_kernel_widths() {
         Complex64::new(-0.25, 0.75),
         Complex64::new(0.5, -0.5),
     ];
-    let exact = nufft_type1_1d(&positions, &values, domain);
+    let exact = nufft_type1_1d(crate::metre_displacements(&positions), &values, domain);
 
     // (sigma, kernel_width, max_absolute_error_tolerance)
     let cases = [(2_usize, 4_usize, 1e-4_f64), (2, 6, 1e-6), (4, 6, 1e-8)];
     for &(sigma, w, tol) in cases.iter() {
-        let fast = NufftPlan1D::new(domain, sigma, w).type1(&positions, &values);
+        let fast = NufftPlan1D::new(domain, sigma, w)
+            .type1(crate::metre_displacements(&positions), &values);
         assert_eq!(
             fast.size(),
             exact.size(),
@@ -55,16 +60,29 @@ fn fast_1d_tracks_exact_at_varying_kernel_widths() {
 /// no `1/M` is applied and none is undone.
 #[test]
 fn fast_type2_1d_tracks_exact_through_the_unnormalized_inverse() {
-    let domain = UniformDomain1D::new(32, 0.05).expect("domain");
+    let domain = UniformDomain1D::new(
+        32,
+        aequitas::systems::si::quantities::Length::from_base(0.05),
+    )
+    .expect("domain");
     let positions: Vec<f64> = (0..20)
-        .map(|i| (i as f64 * 0.137).rem_euclid(domain.length()))
+        .map(|i| (i as f64 * 0.137).rem_euclid(domain.length_base()))
         .collect();
     let coefficients = Array1::from_shape_fn([domain.n], |[k]| {
         Complex64::new((0.4 * k as f64).cos(), -(0.25 * k as f64).sin())
     });
 
-    let exact = nufft_type2_1d(&coefficients, &positions, domain);
-    let fast = nufft_type2_1d_fast(&coefficients, &positions, domain, 6);
+    let exact = nufft_type2_1d(
+        &coefficients,
+        crate::metre_displacements(&positions),
+        domain,
+    );
+    let fast = nufft_type2_1d_fast(
+        &coefficients,
+        crate::metre_displacements(&positions),
+        domain,
+        6,
+    );
     let max_relative_error = exact
         .iter()
         .zip(fast.iter())
@@ -95,8 +113,12 @@ fn fast_type2_1d_tracks_exact_through_the_unnormalized_inverse() {
 /// uniformly spaced phases — a standard benchmark for NUFFT error studies).
 #[test]
 fn nufft_approximation_error_decreases_with_kernel_width() {
-    let domain = UniformDomain1D::new(32, 0.25).expect("domain");
-    // 8 uniformly spaced positions in [0, domain.length() = 8.0)
+    let domain = UniformDomain1D::new(
+        32,
+        aequitas::systems::si::quantities::Length::from_base(0.25),
+    )
+    .expect("domain");
+    // 8 uniformly spaced positions in [0, domain.length_base() = 8.0)
     let positions: Vec<f64> = (0..8).map(|i| i as f64).collect();
     // Unit-magnitude values at angles k·π/4 for k = 0..8
     let values: Vec<Complex64> = (0..8)
@@ -106,10 +128,11 @@ fn nufft_approximation_error_decreases_with_kernel_width() {
         })
         .collect();
 
-    let exact = nufft_type1_1d(&positions, &values, domain);
+    let exact = nufft_type1_1d(crate::metre_displacements(&positions), &values, domain);
 
     let max_abs_err = |w: usize| -> f64 {
-        let fast = NufftPlan1D::new(domain, 2, w).type1(&positions, &values);
+        let fast =
+            NufftPlan1D::new(domain, 2, w).type1(crate::metre_displacements(&positions), &values);
         exact
             .iter()
             .zip(fast.iter())
