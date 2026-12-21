@@ -2,10 +2,31 @@
 
 ## [Unreleased]
 
+## [0.34.0] - 2026-12-21
+
 ### Breaking
 
+- [minor] Move the issued transform cohort to Aequitas 0.12.0, Leto 0.55.0,
+  Leto Ops 0.56.0, Gaia Cartesian 0.5.0, Eunomia 0.13.9 and Hephaestus Core
+  0.39.0 with WGPU and CUDA 0.37.0. Their quantity, array and device types
+  cross Apollo's public API, so a crate that mixes these Apollo releases with
+  Aequitas 0.11 or Leto 0.53 no longer type-checks; Coeus and asclepius, which
+  resolve Aequitas 0.11 beside 0.12 through Apollo FFT 0.33, carry one
+  Aequitas and one Leto once they move to these releases. Bump together: FFT
+  0.34, Leto interop 0.24, CZT, DCT/DST, DHT and GFT 0.16, FrFT, FWHT, NTT,
+  QFT and SFT 0.15, Hilbert 0.18, SDFT 0.14 and validation 0.10. NUFFT 0.15,
+  SHT 0.13, Radon 0.16, Mellin 0.17, STFT 0.16 and wavelet 0.16 carry the
+  typed-quantity break below and move in the same release. The migration needs
+  no Apollo source change beyond the two below: Apollo names no
+  shared-dimension `Unit::SCALE`, no Leto Ops finite-difference spacing and no
+  Hephaestus FDTD, field-geometry or stencil parameter, and Gaia Cartesian 0.5
+  keeps `uniform_displacement`.
+- [minor] The Python extension (`apollo-python` 0.3.0, the `apollo-fft`
+  wheel) moves to PyO3 0.30.1, which no longer supports Python 3.8. The
+  abi3 floor is Python 3.9 (`abi3-py39`, `requires-python >= 3.9`, wheel
+  `abi3-python: "3.9"`). Python 3.8 reached end of life in October 2024.
 - [minor] Physical quantities on the NUFFT, SHT, Radon, Mellin, STFT and
-  wavelet public APIs are aequitas 0.11 types (or sample-count newtypes where
+  wavelet public APIs are aequitas 0.12 types (or sample-count newtypes where
   aequitas has no sample dimension). Bump together: NUFFT 0.15, SHT 0.13,
   Radon 0.16, Mellin 0.17, STFT 0.16, wavelet 0.16. Numerical results for the
   same metre, radian and hertz inputs are unchanged. Downstream crates that
@@ -18,6 +39,30 @@
 
 ### Changed
 
+- [patch] Eunomia 0.13.4 and later evaluate the complex `*` with the ordinary
+  formula, rounding each real product first, as rustfft, FFTW and NumPy do.
+  Kernels that multiply with `*` can differ from the 0.33 releases in the last
+  place where a component's two products nearly cancel. The direct DFT
+  (`dft_forward`, `dft_inverse`), Apollo's reference oracle, keeps the
+  correctly rounded product it had on Eunomia 0.13.3, so its output bits are
+  unchanged. It evaluates that product through Eunomia's
+  `fused_product_difference` and `fused_product_sum` with a `−0` addend,
+  because `Complex::mul_correctly_rounded` is bounded on `Neg`, which
+  `FloatElement::Accumulator` does not name. Against Eunomia 0.13.3's `*`,
+  999 550 random and nearly cancelling `f64` and `f32` products give the same
+  bits in release and debug builds, and a new test pins an octant product
+  whose residual the ordinary formula loses. The `O(N²)` summation is now
+  generic over the accumulator alone, so `f32` and the six reduced-precision
+  formats that accumulate in it share one instantiation instead of seven.
+- [patch] Parking Lot 0.13 removes `const_rwlock`; the shared FFT plan table
+  builds its lock with `RwLock::new`, which is `const` in 0.13. Parking Lot
+  0.13 no longer forces eventually fair unlocks.
+- [patch] Raise the remaining requirements to their newest releases: Themis
+  0.11.6, syn 3.0.10 (FFT macros 0.3.2, generated code unchanged), anyhow
+  1.0.105, proc-macro2 1.0.107, quote 1.0.47, proptest 1.12.0, realfft
+  3.5.1, serde 1.0.230, thiserror 2.0.21, rustc-hash 2.1.5, tracing 0.1.45
+  and tracing-subscriber 0.3.24. DCT-III core 0.18.1 moves only its Eunomia
+  floor.
 - [patch] Moirai resolves from crates.io at 0.12.1 instead of its Git tip.
   Moirai 0.12.1 moves onto Mnemosyne Memory 0.11, so the graph carries a
   single Mnemosyne Memory 0.11 instead of 0.10.2, the crates.io 0.11.0 and
@@ -26,6 +71,17 @@
   identity with Moirai's partitioning. The lock now holds no Git sources, so
   `scripts/lockfile.py --check` rejects source-less packages outside the
   workspace instead of requiring first-party Git sources.
+- Not moved: Mnemosyne Memory stays on 0.11. Memory 0.12 is published, but
+  Leto 0.55 and Moirai Runtime 0.12.1, the newest Moirai, both require 0.11,
+  so moving Apollo alone would put two Memory copies in the graph.
+
+### Fixed
+
+- [patch] The release workflow's cohorts name the versions the manifests
+  carry. Since #793 they named Mellin 0.16.0 and five other published
+  versions, and every scheduled Crates.io Release failed with "release
+  cohort does not match publishable manifest identity". FFT macros 0.3.2
+  joins the FFT stage, since FFT 0.34 requires it.
 
 ## [0.33.0] - Eunomia 0.13 provider migration
 

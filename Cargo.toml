@@ -81,7 +81,7 @@ inherits = "release"
 
 
 [workspace.package]
-version = "0.18.0"
+version = "0.18.1"
 edition = "2021"
 rust-version = "1.95"
 license = "MIT"
@@ -89,38 +89,40 @@ authors = ["Ryan Clanton PhD <ryanclanton@outlook.com>"]
 repository = "https://github.com/ryancinsight/apollo"
 
 [workspace.dependencies]
-aequitas = { version = "0.11.0", default-features = false }
-gaia-cartesian = "0.3.0"
-apollo-dctdst-core = { version = "0.18.0", path = "crates/apollo-dctdst-core" }
-anyhow = "1.0.103"
+aequitas = { version = "0.12.0", default-features = false }
+gaia-cartesian = "0.5.0"
+apollo-dctdst-core = { version = "0.18.1", path = "crates/apollo-dctdst-core" }
+anyhow = "1.0.105"
 csv = "1.4.0"
-# The lock selects the published Eunomia scalar provider. 0.13.3 is the floor:
-# 0.13.0 multiplies complex floats about 19 times slower in release builds, and
-# 0.13.1 and 0.13.2 make debug-built complex products slow enough to push the
-# PFA correctness test past the CI time limit.
-eunomia = { version = "0.13.3", default-features = false, features = ["std"] }
+# The lock selects the published Eunomia scalar provider at its newest release.
+# Leto 0.55 requires 0.13.6. Since 0.13.4 the complex `*` rounds each real
+# product, as rustfft and FFTW do; the direct-DFT oracle keeps the correctly
+# rounded product it had through 0.13.3.
+eunomia = { version = "0.13.9", default-features = false, features = ["std"] }
 # Memory 0.11 admits this workspace's Eunomia 0.13 scalar in its scratch pools.
-# Hermes 0.12 and Memory 0.11 resolve from crates.io, the source Leto 0.53
+# Hermes 0.12 and Memory 0.11 resolve from crates.io, the source Leto 0.55
 # uses, so Apollo and Leto share one Hermes and one Memory type identity.
-# Moirai 0.12.1 on crates.io requires the same Memory 0.11, so the graph
-# carries one Memory alongside Leto Ops 0.53 and Hephaestus WGPU 0.35.
+# Memory 0.12 is published, but Leto 0.55 (`mnemosyne-alloc`) and Moirai
+# 0.12.1, the newest Moirai, both require 0.11, so moving Apollo alone would
+# put two Memory copies in the graph. The graph carries one Memory 0.11
+# alongside Leto Ops 0.56 and Hephaestus WGPU 0.37.
 mnemosyne = { package = "mnemosyne-memory", version = "0.11.0", features = ["eunomia"] }
 melinoe = { version = "0.10.2", default-features = false, features = ["alloc"] }
 hermes-simd = { version = "0.12.0" }
-leto = { version = "0.53.0" }
-leto-ops = { version = "0.53.0" }
-hephaestus-wgpu = { version = "0.35.0" }
-hephaestus-core = { version = "0.35.0" }
-hephaestus-cuda = { version = "0.35.0" }
-proc-macro2 = "1.0.106"
+leto = { version = "0.55.0" }
+leto-ops = { version = "0.56.0" }
+hephaestus-wgpu = { version = "0.37.0" }
+hephaestus-core = { version = "0.39.0" }
+hephaestus-cuda = { version = "0.37.0" }
+proc-macro2 = "1.0.107"
 once_cell = "1.21.4"
-parking_lot = "0.12.5"
-proptest = "1.11.0"
-quote = "1.0.46"
+parking_lot = "0.13.0"
+proptest = "1.12.0"
+quote = "1.0.47"
 # Rust tests embed the interpreter. Maturin >= 1.9.4 selects extension
 # linking through PYO3_BUILD_EXTENSION_MODULE for wheel builds.
-pyo3 = { version = "0.29.0", features = ["abi3-py38"] }
-pyo3-build-config = "0.29.0"
+pyo3 = { version = "0.30.1", features = ["abi3-py39"] }
+pyo3-build-config = "0.30.1"
 # Dev-only comparison baseline for `docs/benchmark_results.md`. Its default features
 # are SIMD (avx/sse/neon) with no rayon edge, so it does not reintroduce the
 # transitive parallelism ADR 0011 removed with Criterion.
@@ -133,16 +135,16 @@ phastft = { version = "0.4.1", default-features = false }
 # Dev-only real-to-complex reference. realfft is the standard Rust wrapper that
 # exploits real-input symmetry over rustfft: a size-N real transform costs about
 # half a size-N complex one and yields N/2+1 bins instead of N.
-realfft = "3.5.0"
+realfft = "3.5.1"
 moirai = { package = "moirai-runtime", version = "0.12.1", features = ["melinoe"] }
-serde = { version = "1.0.228", features = ["derive"] }
+serde = { version = "1.0.230", features = ["derive"] }
 serde_json = "1.0.157"
-syn = { version = "2.0.118", features = ["full"] }
+syn = { version = "3.0.10", features = ["full"] }
 # themis owns CPU topology across the stack: NUMA nodes, cache levels, and the
 # per-processor efficiency class the pinned measurement instruments select on
 # (ADR 0043). `std` supplies the platform detection backends.
-themis = { package = "themis-topology", version = "0.11.1", default-features = false, features = ["std"] }
-thiserror = "2.0.18"
+themis = { package = "themis-topology", version = "0.11.6", default-features = false, features = ["std"] }
+thiserror = "2.0.21"
 
 [workspace.lints.rust]
 missing_docs = "warn"

@@ -334,3 +334,41 @@ fn quarter_turns_and_conjugate_twiddles_are_exact() {
         quarter_turns_and_conjugates_are_exact::<Bf8>(n);
     }
 }
+
+/// Bin 1 of a length-8 forward transform of `(1 + d) − (1 − d)i` at index 1,
+/// with `d` a power of two.
+///
+/// Every other input is zero, so bin 1 is the single product of that value
+/// with the octant twiddle `(c, −c)`, `c` the correctly rounded `1/√2`. Its
+/// exact real part is `c·(1 + d) − c·(1 − d) = 2·d·c`, a power-of-two
+/// multiple of `c` and so representable, and its exact imaginary part is
+/// `−2c`. The oracle's correctly rounded product returns both bits exactly;
+/// the ordinary product rounds `c·(1 ± d)` first and keeps only those two
+/// roundings of the residual.
+fn octant_product_keeps_its_residual<T: FloatElement<Accumulator = T>>(d: f64) {
+    let mut values = vec![(0.0, 0.0); 8];
+    values[1] = (1.0 + d, -(1.0 - d));
+    let input = signal::<T>(&values);
+    let bin = dft_forward(&input)[1];
+    let c = T::from_f64(FRAC_1_SQRT_2);
+    let two_d = T::from_f64(2.0 * d);
+    let two = T::from_f64(2.0);
+    assert_eq!(bin.re.to_f64().to_bits(), (two_d * c).to_f64().to_bits());
+    let minus_c = T::ZERO - c;
+    assert_eq!(
+        bin.im.to_f64().to_bits(),
+        (minus_c * two).to_f64().to_bits()
+    );
+    let ordinary = input[1] * Complex::new(c, minus_c);
+    assert_ne!(
+        ordinary.re.to_f64().to_bits(),
+        bin.re.to_f64().to_bits(),
+        "the input must separate the two products"
+    );
+}
+
+#[test]
+fn oracle_products_are_correctly_rounded() {
+    octant_product_keeps_its_residual::<f64>(2.0_f64.powi(-27));
+    octant_product_keeps_its_residual::<f32>(2.0_f64.powi(-12));
+}

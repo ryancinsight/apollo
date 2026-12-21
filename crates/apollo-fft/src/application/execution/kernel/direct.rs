@@ -19,7 +19,10 @@
 //! Both directions take `Complex<T>` for any [`FloatElement`] `T` and run
 //! every product, sum, and the inverse's `1/N` normalization in
 //! [`FloatElement::Accumulator`] — `T` itself for `f32` and `f64`, `f32` for
-//! the reduced-precision formats. The input widens into the accumulator
+//! the reduced-precision formats. Each complex product rounds both of its
+//! components once from their exact values (Eunomia's
+//! `Complex::mul_correctly_rounded`), so a nearly cancelling pair of real
+//! products keeps its residual. The input widens into the accumulator
 //! exactly ([`FloatElement::to_accumulator`]); each output narrows into `T`
 //! once ([`FloatElement::from_accumulator`]). Sums are sequential in the input
 //! order, so each output component carries the recursive-summation error
@@ -50,8 +53,8 @@
 //! ## Complexity
 //!
 //! `O(N²)` complex products and `O(N)` sine and cosine evaluations; `O(N)`
-//! auxiliary space for the twiddle table and the widened input beyond the
-//! output buffer.
+//! auxiliary space for the twiddle table, the widened input and the
+//! accumulator-precision output beyond the output buffer.
 
 use core::cmp::Ordering;
 use core::f64::consts::{FRAC_1_SQRT_2, FRAC_PI_2};
@@ -107,41 +110,80 @@ pub fn dft_inverse<T: FloatElement>(input: &[Complex<T>]) -> Vec<Complex<T>> {
 /// The shared direct-summation body; `INVERSE` selects the twiddle sign and
 /// the `1/N` normalization.
 ///
-/// The `N` distinct twiddles are generated once into a table indexed by the
-/// phase `j = k·n mod N`, and the input is widened into the accumulator
-/// once, so the `N²` inner terms do no trigonometry and no conversion. Each
-/// table entry is the value `twiddle` returns for its phase, so the table
-/// changes no bit of the result.
+/// The input is widened into the accumulator once, summed by
+/// [`accumulated_dft`], and each output narrowed into `T` once. Only the
+/// widening and narrowing depend on `T`; the `O(N²)` body is instantiated per
+/// accumulator, so `f32` and the six reduced-precision formats that
+/// accumulate in it share one copy.
 fn direct_dft<T: FloatElement, const INVERSE: bool>(input: &[Complex<T>]) -> Vec<Complex<T>> {
-    let n = input.len();
-    assert!(n > 0, "DFT length must be non-zero");
-    let length = T::Accumulator::from_count(n);
-    let twiddles: Vec<Complex<T::Accumulator>> = (0..n)
-        .map(|phase| twiddle::<T::Accumulator, INVERSE>(phase, n))
-        .collect();
+    assert!(!input.is_empty(), "DFT length must be non-zero");
     let widened: Vec<Complex<T::Accumulator>> = input
         .iter()
         .map(|value| Complex::new(value.re.to_accumulator(), value.im.to_accumulator()))
         .collect();
+    accumulated_dft::<T::Accumulator, INVERSE>(&widened)
+        .into_iter()
+        .map(|sum| Complex::new(T::from_accumulator(sum.re), T::from_accumulator(sum.im)))
+        .collect()
+}
+
+/// The direct DFT of an input already in the accumulator `A`, with every
+/// product, sum and the inverse's `1/N` in `A`.
+///
+/// The `N` distinct twiddles are generated once into a table indexed by the
+/// phase `j = k·n mod N`, so the `N²` inner terms do no trigonometry and no
+/// conversion. Each table entry is the value `twiddle` returns for its phase,
+/// so the table changes no bit of the result.
+fn accumulated_dft<A: FloatElement, const INVERSE: bool>(
+    widened: &[Complex<A>],
+) -> Vec<Complex<A>> {
+    let n = widened.len();
+    let length = A::from_count(n);
+    let twiddles: Vec<Complex<A>> = (0..n)
+        .map(|phase| twiddle::<A, INVERSE>(phase, n))
+        .collect();
 
     (0..n)
         .map(|bin| {
-            let zero = <T::Accumulator as NumericElement>::ZERO;
-            let mut sum: Complex<T::Accumulator> = Complex::new(zero, zero);
+            let zero = <A as NumericElement>::ZERO;
+            let mut sum: Complex<A> = Complex::new(zero, zero);
             // `phase = bin·index mod n`; both terms stay below `n`, so the
             // addition cannot overflow for any slice length.
             let mut phase = 0;
-            for &term in &widened {
-                sum += term * twiddles[phase];
+            for &term in widened {
+                sum += correctly_rounded_product(term, twiddles[phase]);
                 phase += bin;
                 if phase >= n {
                     phase -= n;
                 }
             }
-            let sum = if INVERSE { sum / length } else { sum };
-            Complex::new(T::from_accumulator(sum.re), T::from_accumulator(sum.im))
+            if INVERSE {
+                sum / length
+            } else {
+                sum
+            }
         })
         .collect()
+}
+
+/// The complex product with each component rounded once from its exact value:
+/// `re = ⟦ac − bd⟧`, `im = ⟦ad + bc⟧`.
+///
+/// This is Eunomia's `Complex::mul_correctly_rounded`, the product its `*`
+/// operator computed through 0.13.3, evaluated through the same provider
+/// kernels. Since 0.13.4 `*` rounds each real product first and loses the
+/// residual when a component's two products nearly cancel. The method itself
+/// is bounded on `Neg`, which `FloatElement::Accumulator` does not name, so
+/// the two components call `RealElement::fused_product_difference` and
+/// `fused_product_sum` directly. The `−0` addend is the identity of IEEE 754
+/// addition, so an exact zero component keeps the sign the product gives it.
+fn correctly_rounded_product<A: FloatElement>(left: Complex<A>, right: Complex<A>) -> Complex<A> {
+    let negative_zero = A::from_f64(-0.0);
+    let factors = [left.re, left.im];
+    Complex::new(
+        A::fused_product_difference(factors, [right.re, right.im], negative_zero),
+        A::fused_product_sum(factors, [right.im, right.re], negative_zero),
+    )
 }
 
 /// The root of unity `exp(∓2π i · phase / n)`, generated in `f64` from its two
