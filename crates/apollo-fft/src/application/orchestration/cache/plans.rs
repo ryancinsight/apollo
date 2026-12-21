@@ -157,7 +157,7 @@ struct SharedPlans<K, P> {
 impl<K: Copy + Eq, P> SharedPlans<K, P> {
     const fn new() -> Self {
         Self {
-            entries: parking_lot::const_rwlock(Vec::new()),
+            entries: RwLock::new(Vec::new()),
             tick: AtomicU64::new(0),
         }
     }
