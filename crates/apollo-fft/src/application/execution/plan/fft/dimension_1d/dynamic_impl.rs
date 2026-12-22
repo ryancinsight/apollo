@@ -66,6 +66,13 @@ pub struct FftPlan1D<F: MixedRadixScalar> {
     /// inverse build as a full 16n retained per plan size that forward-only
     /// consumers never touch (`gap_audit.md#retained-attribution`).
     pub(crate) twiddle_inv: std::sync::OnceLock<Arc<[F::Complex]>>,
+    /// Split twiddle table for the real transform of length `2n` that uses
+    /// this plan as its half, built on the first real-split execution rather
+    /// than at construction (the same lazy pattern as `twiddle_inv`):
+    /// complex-only consumers never touch it, and the 1-D real split
+    /// otherwise regenerates its untangle twiddles by a restarted recurrence
+    /// on every call.
+    pub(crate) split_twiddles: std::sync::OnceLock<Arc<[F::Complex]>>,
     pub(crate) base128: Option<Arc<State128<F>>>,
     /// The 256-point two-pass base (ADR 0061), built at n = 256 in place of
     /// the split state where its width runs, as four blocks under the
@@ -116,6 +123,7 @@ impl<F: MixedRadixScalar> Clone for FftPlan1D<F> {
             rader: self.rader.clone(),
             twiddle_fwd: self.twiddle_fwd.clone(),
             twiddle_inv: self.twiddle_inv.clone(),
+            split_twiddles: self.split_twiddles.clone(),
             base128: self.base128.clone(),
             base256: self.base256.clone(),
             base512: self.base512.clone(),
@@ -415,6 +423,8 @@ impl<F: MixedRadixScalar<Complex = Complex<F>>> FftPlan1D<F> {
         let mut twiddle_fwd = None;
         // Lazy: no strategy populates the inverse table at construction.
         let twiddle_inv = std::sync::OnceLock::new();
+        // Lazy: only a real split served by this plan builds its table.
+        let split_twiddles = std::sync::OnceLock::new();
 
         let mut bluestein = None;
         // Owned for borrowers, not only for this plan's strategy: the
@@ -725,6 +735,7 @@ impl<F: MixedRadixScalar<Complex = Complex<F>>> FftPlan1D<F> {
             rader,
             twiddle_fwd,
             twiddle_inv,
+            split_twiddles,
             base128,
             base256,
             base512,
@@ -755,6 +766,19 @@ impl<F: MixedRadixScalar<Complex = Complex<F>>> FftPlan1D<F> {
     #[must_use]
     pub fn route_advisory(&self) -> RouteAdvisory {
         self.route_advisory
+    }
+
+    /// The split twiddle table for a real transform of length `2 * self.n`
+    /// served by this plan as the half-length transform: the `W_{2n}^k` the
+    /// real split's untangle consumes, each evaluated directly and retained
+    /// across calls, so the transcendental evaluations happen once per plan
+    /// rather than once per split (the 2-D and 3-D plans retain the same
+    /// table for their lanes).
+    pub(crate) fn split_twiddles(&self) -> &[F::Complex] {
+        self.split_twiddles.get_or_init(|| {
+            crate::application::execution::kernel::real_fft::split_twiddle_table::<F>(2 * self.n)
+                .into()
+        })
     }
 
     /// Return whether the plan length is zero.
