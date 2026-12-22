@@ -60,14 +60,17 @@ fn radix2_split<F: MixedRadixScalar<Complex = eunomia::Complex<F>>, const INVERS
 /// Panics before mutating `data` if the length is inadmissible, the workspace
 /// requirement is unrepresentable, or `scratch` is too short.
 pub(crate) fn four_step_fft<
-    F: MixedRadixScalar<Complex = eunomia::Complex<F>>,
+    F: MixedRadixScalar<Complex = eunomia::Complex<F>> + super::state::FourStepStateCache,
     const INVERSE: bool,
     const NORMALIZE: bool,
 >(
     data: &mut [F::Complex],
     scratch: &mut [F::Complex],
 ) {
-    FourStepState::<F>::new(data.len()).execute::<INVERSE, NORMALIZE>(data, scratch);
+    // The stateless route retains its state per thread (see
+    // `state::cached_state`); constructing it here per call rebuilt the
+    // decomposition tables on every transform.
+    super::state::cached_state::<F>(data.len()).execute::<INVERSE, NORMALIZE>(data, scratch);
 }
 
 impl<F: MixedRadixScalar<Complex = eunomia::Complex<F>>> FourStepState<F> {
