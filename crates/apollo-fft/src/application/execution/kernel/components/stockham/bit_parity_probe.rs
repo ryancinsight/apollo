@@ -33,12 +33,20 @@ fn run_once<P: StockhamPrecision>(
 
 fn ordered64(x: f64) -> i64 {
     let b = x.to_bits() as i64;
-    if b < 0 { i64::MIN - b } else { b }
+    if b < 0 {
+        i64::MIN - b
+    } else {
+        b
+    }
 }
 
 fn ordered32(x: f32) -> i64 {
     let b = x.to_bits() as i32;
-    if b < 0 { (i32::MIN - b) as i64 } else { b as i64 }
+    if b < 0 {
+        (i32::MIN - b) as i64
+    } else {
+        b as i64
+    }
 }
 
 #[test]
@@ -56,8 +64,14 @@ fn stockham_scalar_avx_bit_parity_probe() {
             .map(|i| Complex64::new((0.017 * i as f64).sin(), 0.25 * (0.031 * i as f64).cos()))
             .collect();
         let tw64 = <f64 as MixedRadixScalar>::cached_twiddle_fwd(n);
-        let scalar64 = run_once::<PreciseStockham>(&src64, tw64.as_ref(), log2, Complex64::new(0.0, 0.0));
-        let avx64 = run_once::<PreciseStockhamAvxFma>(&src64, tw64.as_ref(), log2, Complex64::new(0.0, 0.0));
+        let scalar64 =
+            run_once::<PreciseStockham>(&src64, tw64.as_ref(), log2, Complex64::new(0.0, 0.0));
+        let avx64 = run_once::<PreciseStockhamAvxFma>(
+            &src64,
+            tw64.as_ref(),
+            log2,
+            Complex64::new(0.0, 0.0),
+        );
         let peak64 = scalar64.iter().map(|c| c.norm()).fold(0.0, f64::max);
         let mut diff64 = 0usize;
         let mut max_ulp64 = 0u64;
@@ -81,8 +95,14 @@ fn stockham_scalar_avx_bit_parity_probe() {
             .map(|i| Complex32::new((0.017 * i as f32).sin(), 0.25 * (0.031 * i as f32).cos()))
             .collect();
         let tw32 = <f32 as MixedRadixScalar>::cached_twiddle_fwd(n);
-        let scalar32 = run_once::<ReducedStockham>(&src32, tw32.as_ref(), log2, Complex32::new(0.0, 0.0));
-        let avx32 = run_once::<ReducedStockhamAvxFma>(&src32, tw32.as_ref(), log2, Complex32::new(0.0, 0.0));
+        let scalar32 =
+            run_once::<ReducedStockham>(&src32, tw32.as_ref(), log2, Complex32::new(0.0, 0.0));
+        let avx32 = run_once::<ReducedStockhamAvxFma>(
+            &src32,
+            tw32.as_ref(),
+            log2,
+            Complex32::new(0.0, 0.0),
+        );
         let peak32 = scalar32.iter().map(|c| c.norm()).fold(0.0f32, f32::max);
         let mut diff32 = 0usize;
         let mut max_ulp32 = 0u64;

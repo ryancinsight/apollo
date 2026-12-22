@@ -20,9 +20,14 @@ pub(super) fn forward_half_into<T: RealFftData>(
     out: &mut [Complex<T::PlanScalar>],
 ) {
     debug_assert_eq!(input.len(), 2 * half_plan.n);
-    split::forward(input, out, half_plan.split_twiddles().iter().copied(), |packed| {
-        half_plan.forward_complex_slice_inplace(packed);
-    });
+    split::forward(
+        input,
+        out,
+        half_plan.split_twiddles().iter().copied(),
+        |packed| {
+            half_plan.forward_complex_slice_inplace(packed);
+        },
+    );
 }
 
 pub(super) fn inverse_half_into<T: RealFftData>(
@@ -32,9 +37,14 @@ pub(super) fn inverse_half_into<T: RealFftData>(
 ) {
     let n = out.len();
     debug_assert_eq!(n, 2 * half_plan.n);
-    split::inverse_packed::<T>(input, n, half_plan.split_twiddles().iter().copied(), |packed| {
-        half_plan.inverse_complex_slice_inplace(packed);
-    });
+    split::inverse_packed::<T>(
+        input,
+        n,
+        half_plan.split_twiddles().iter().copied(),
+        |packed| {
+            half_plan.inverse_complex_slice_inplace(packed);
+        },
+    );
     split::unpack(&input[..n / 2], out);
 }
 
@@ -149,7 +159,9 @@ mod split_twiddle_table_tests {
                 .collect();
             let mut api = vec![Complex32::new(0.0, 0.0); n / 2 + 1];
             crate::fft_1d_slice_half_into::<f32>(&input32, &mut api);
-            let plan32 = FftPlan1D::<f32>::new(Shape1D::new(n / 2).unwrap());
+            let plan32 = FftPlan1D::<f32>::new(
+                Shape1D::new(n / 2).expect("half length is a valid 1D shape"),
+            );
             let mut reference = vec![Complex32::new(0.0, 0.0); n / 2 + 1];
             split::forward::<f32>(
                 &input32,
@@ -164,7 +176,9 @@ mod split_twiddle_table_tests {
                 .collect();
             let mut api64 = vec![Complex64::new(0.0, 0.0); n / 2 + 1];
             crate::fft_1d_slice_half_into::<f64>(&input64, &mut api64);
-            let plan64 = FftPlan1D::<f64>::new(Shape1D::new(n / 2).unwrap());
+            let plan64 = FftPlan1D::<f64>::new(
+                Shape1D::new(n / 2).expect("half length is a valid 1D shape"),
+            );
             let mut reference64 = vec![Complex64::new(0.0, 0.0); n / 2 + 1];
             split::forward::<f64>(
                 &input64,
