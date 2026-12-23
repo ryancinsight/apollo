@@ -2,7 +2,9 @@
 #
 # Characterization fixture: values are the exact f64 bit patterns produced
 # by `gauss_legendre_nodes_weights` before the Legendre recurrence dedup
-# (apollo #807). The dedup must reproduce them bit for bit.
+# (apollo #807), captured on x86_64 Linux (glibc). The dedup must reproduce
+# them bit for bit on that platform; other libms may seed the Newton
+# iteration 1 ulp apart and land a few ulp away (see the test).
 # Format: a `GLN <n>` header, then n lines `<node bits hex> <weight bits hex>`
 # in the order returned by the function.
 GLN 2

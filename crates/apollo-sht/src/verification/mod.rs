@@ -161,12 +161,40 @@ mod tests {
         );
     }
 
+    /// Distance between two f64 values in ulps, via the monotone
+    /// bit-pattern mapping (sign-magnitude bits ordered as integers).
+    fn ulp_distance(a: f64, b: f64) -> u64 {
+        fn ordered(bits: u64) -> i64 {
+            let signed = bits as i64;
+            if signed < 0 {
+                i64::MIN - signed
+            } else {
+                signed
+            }
+        }
+        (ordered(a.to_bits()) - ordered(b.to_bits())).unsigned_abs()
+    }
+
     #[test]
     fn gauss_legendre_nodes_weights_match_golden_bits() {
         // Characterization test (apollo #807): the golden fixture pins the
-        // exact f64 bit patterns produced by the pre-dedup implementation, so
+        // f64 bit patterns produced by the pre-dedup implementation, so
         // folding the Gauss-Legendre node code onto the shared associated
-        // Legendre recurrence must not drift any node or weight by even 1 ulp.
+        // Legendre recurrence must not drift any node or weight.
+        //
+        // The pin is exact only on the capture platform (x86_64 Linux,
+        // glibc). The Newton iteration is seeded from libm `cos`, whose last
+        // ulp is implementation-defined: perturbing one seed by +1 ulp
+        // (n = 100, i = 48) moves the converged node by 1 ulp and its
+        // weight by 16 ulp, so a libm whose `cos` differs from glibc's in
+        // the last ulp (e.g. Apple libm on the macOS ARM runner) lands a
+        // few ulp away from the goldens without any code defect. Exact-bit
+        // equality is therefore asserted only where the goldens were
+        // captured; everywhere else a 64-ulp bound — 4x the observed
+        // seed-perturbation drift, still ~1e-14 relative — guards against
+        // algorithmic drift from the dedup.
+        const GOLDEN_EXACT: bool = cfg!(all(target_arch = "x86_64", target_os = "linux"));
+        const MAX_ULP_DRIFT: u64 = 64;
         let fixture = include_str!("fixtures/gauss_legendre_golden.txt");
         let mut lines = fixture
             .lines()
@@ -188,15 +216,27 @@ mod tests {
                 let golden_weight =
                     u64::from_str_radix(fields.next().expect("golden weight bits"), 16)
                         .expect("golden weight bits are hex");
-                assert_eq!(
-                    node.to_bits(),
-                    golden_node,
-                    "GL node {i} for n={n} drifted from the golden bits"
+                if GOLDEN_EXACT {
+                    assert_eq!(
+                        node.to_bits(),
+                        golden_node,
+                        "GL node {i} for n={n} drifted from the golden bits"
+                    );
+                    assert_eq!(
+                        weight.to_bits(),
+                        golden_weight,
+                        "GL weight {i} for n={n} drifted from the golden bits"
+                    );
+                }
+                assert!(
+                    ulp_distance(*node, f64::from_bits(golden_node)) <= MAX_ULP_DRIFT,
+                    "GL node {i} for n={n} drifted more than {MAX_ULP_DRIFT} ulp \
+                     from the golden value"
                 );
-                assert_eq!(
-                    weight.to_bits(),
-                    golden_weight,
-                    "GL weight {i} for n={n} drifted from the golden bits"
+                assert!(
+                    ulp_distance(*weight, f64::from_bits(golden_weight)) <= MAX_ULP_DRIFT,
+                    "GL weight {i} for n={n} drifted more than {MAX_ULP_DRIFT} ulp \
+                     from the golden value"
                 );
             }
             sections += 1;
