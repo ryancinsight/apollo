@@ -120,6 +120,15 @@ fn lengths_other_than_1024_report_unhandled_untouched() {
 
 #[test]
 fn resident_plans_are_shared_across_threads() {
+    // The final weak-reference check requires exclusive ownership of this
+    // process-wide key. Concurrent resident FFT tests can hold another Arc.
+    #[cfg(not(miri))]
+    if crate::lib_tests::process::isolate(concat!(
+        module_path!(),
+        "::resident_plans_are_shared_across_threads"
+    )) {
+        return;
+    }
     // The cache is keyed per thread. If a thread that misses builds its own
     // `ResidentPlan` rather than taking the shared one, the stage twiddles and
     // the 32 x 32 four-step matrix exist once per thread and nothing evicts

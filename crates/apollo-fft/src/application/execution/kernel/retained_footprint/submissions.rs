@@ -289,3 +289,42 @@ fn sized_plane_reuses_workspace_after_worker_idle() {
     check!(f32);
     check!(f64);
 }
+
+#[test]
+fn selected_axes_reuse_workspace_after_worker_idle() {
+    if crate::lib_tests::process::isolate(concat!(
+        module_path!(),
+        "::selected_axes_reuse_workspace_after_worker_idle"
+    )) {
+        return;
+    }
+    macro_rules! check {
+        ($f:ty) => {{
+            let shape = [256, 512];
+            let layout = Layout::c_contiguous(shape).expect("matrix layout");
+            let plan = FftPlan2D::<$f>::new(Shape2D::new(256, 512).expect("matrix shape"));
+            check_submissions(
+                shape,
+                f64::from(<$f>::EPSILON) / 2.0,
+                |buf| {
+                    for axis in [1, 0] {
+                        plan.forward_axis_complex_leto_inplace(
+                            ArrayViewMut::try_new(layout, buf).expect("forward view"),
+                            axis,
+                        );
+                    }
+                },
+                |buf| {
+                    for axis in [0, 1] {
+                        plan.inverse_axis_complex_leto_inplace(
+                            ArrayViewMut::try_new(layout, buf).expect("inverse view"),
+                            axis,
+                        );
+                    }
+                },
+            );
+        }};
+    }
+    check!(f32);
+    check!(f64);
+}

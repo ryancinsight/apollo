@@ -272,11 +272,11 @@ where
         let data = view.as_mut_slice().expect("invariant: C-order plane");
         with_2d_scratch::<F::Complex, _>(data.len(), |scratch| {
             if D::FORWARD {
-                self.sized_pass::<D>(data, scratch, 1);
+                self.sized_pass::<D>(data, Some(scratch), 1);
             }
             self.columns::<D>(data, scratch, self.ny);
             if !D::FORWARD {
-                self.sized_pass::<D>(data, scratch, 1);
+                self.sized_pass::<D>(data, Some(scratch), 1);
             }
         });
         true
@@ -285,13 +285,13 @@ where
     fn sized_pass<D: Direction>(
         &self,
         data: &mut [F::Complex],
-        dead: &mut [F::Complex],
+        dead: Option<&mut [F::Complex]>,
         axis: usize,
     ) {
         let len = [self.nx, self.ny][axis];
         if let Some(state) = self.sized[axis].as_deref() {
             let required = four_step::scratch_len(len).expect("admitted sized lane");
-            lanes::grouped(data, dead, len, required, |lane, scratch| {
+            lanes::sized_groups(data, dead, len, required, required, |lane, scratch| {
                 lanes::transform::<F, D>(state, lane, scratch)
             });
             return;
@@ -309,14 +309,21 @@ where
             (moirai::UNIT_TASK_BYTES / core::mem::size_of::<F::Complex>() / len).clamp(1, 8);
         macro_rules! stockham {
             ($log:literal) => {
-                lanes::grouped(data, dead, len, lanes_per_task * len, |lane, scratch| {
-                    let scratch = &mut scratch[..len];
-                    if D::NORMALIZE {
-                        F::stockham_forward_normalized_sized::<$log>(lane, scratch, twiddles);
-                    } else {
-                        F::stockham_forward_sized::<$log>(lane, scratch, twiddles);
-                    }
-                })
+                lanes::sized_groups(
+                    data,
+                    dead,
+                    len,
+                    len,
+                    lanes_per_task * len,
+                    |lane, scratch| {
+                        let scratch = &mut scratch[..len];
+                        if D::NORMALIZE {
+                            F::stockham_forward_normalized_sized::<$log>(lane, scratch, twiddles);
+                        } else {
+                            F::stockham_forward_sized::<$log>(lane, scratch, twiddles);
+                        }
+                    },
+                )
             };
         }
         match len {
@@ -393,7 +400,7 @@ where
     ) {
         transpose_matrices(data, scratch, 1, self.nx, row_len);
         if row_len == self.ny && Self::sized_axes(self.nx, self.ny) {
-            self.sized_pass::<D>(scratch, data, 0);
+            self.sized_pass::<D>(scratch, Some(data), 0);
         } else {
             lanes::execute::<F, D>(scratch, data, self.nx, self.lane::<D>(0));
         }
@@ -410,6 +417,7 @@ where
             .expect("invariant: 2D axis execution receives C-order data");
         match axis {
             0 => self.x_axis_inplace::<D>(data_slice, self.ny),
+            1 if Self::sized_axes(self.nx, self.ny) => self.sized_pass::<D>(data_slice, None, 1),
             1 => lanes::contiguous::<F, D, 2>(data_slice, self.ny, self.lane::<D>(1)),
             _ => unreachable!("invariant: the entry points validate the axis"),
         }
