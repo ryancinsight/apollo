@@ -1,6 +1,7 @@
 use super::super::lanes;
 use super::super::lanes::{Direction, Forward, Inverse, InverseUnnormalized};
 use super::super::twiddles::cached_power_of_two_twiddle;
+use crate::application::execution::kernel::components::four_step::{self, FourStepState};
 use crate::application::execution::kernel::mixed_radix::scalar::plan_scratch::{
     with_2d_scratch, PlanScratch,
 };
@@ -14,6 +15,8 @@ use std::sync::Arc;
 
 /// Reusable 2D FFT plan generic over `MixedRadixScalar`.
 pub struct FftPlan2D<F: MixedRadixScalar> {
+    // Indexed in logical axis order. Equal lengths share their state.
+    sized: [Option<Arc<FourStepState<F>>>; 2],
     nx: usize,
     ny: usize,
     ny_c: usize,
@@ -53,13 +56,30 @@ where
     F: MixedRadixScalar<Complex = Complex<F>>,
     F::Complex: PlanScratch,
 {
+    fn sized_axes(nx: usize, ny: usize) -> bool {
+        [nx, ny].into_iter().all(|n| matches!(n, 256 | 512 | 1024))
+    }
+
     /// Create a new 2D plan.
     #[must_use]
     pub fn new(shape: Shape2D) -> Self {
         crate::application::execution::kernel::scratch_hook::ensure_registered();
         let (nx, ny) = (shape.nx(), shape.ny());
         let m = ny / 2;
+        let prepare = |n| {
+            (F::SIZED_FOUR_STEP
+                && Self::sized_axes(nx, ny)
+                && crate::application::execution::kernel::pot::one_dimensional_uses_four_step(n))
+            .then(|| {
+                let state = FourStepState::<F>::new(n);
+                state.prepare_planar_forward();
+                Arc::new(state)
+            })
+        };
+        let x = prepare(nx);
+        let y = if nx == ny { x.clone() } else { prepare(ny) };
         Self {
+            sized: [x, y],
             nx,
             ny,
             ny_c: m + 1,
@@ -181,6 +201,9 @@ where
             "complex forward shape mismatch"
         );
         with_c_order_view(data, |mut contiguous| {
+            if self.sized_plane::<Forward>(contiguous.reborrow()) {
+                return;
+            }
             self.axis_pass_complex::<Forward>(contiguous.reborrow(), 1);
             self.axis_pass_complex::<Forward>(contiguous, 0);
         });
@@ -197,6 +220,9 @@ where
             "complex inverse shape mismatch"
         );
         with_c_order_view(data, |mut contiguous| {
+            if self.sized_plane::<Inverse>(contiguous.reborrow()) {
+                return;
+            }
             self.axis_pass_complex::<Inverse>(contiguous.reborrow(), 0);
             self.axis_pass_complex::<Inverse>(contiguous, 1);
         });
@@ -228,9 +254,76 @@ where
             "complex inverse shape mismatch"
         );
         with_c_order_view(data, |mut contiguous| {
+            if self.sized_plane::<InverseUnnormalized>(contiguous.reborrow()) {
+                return;
+            }
             self.axis_pass_complex::<InverseUnnormalized>(contiguous.reborrow(), 0);
             self.axis_pass_complex::<InverseUnnormalized>(contiguous, 1);
         });
+    }
+
+    /// Both passes already need one transpose buffer. Keep its borrow
+    /// through the join and lend the inactive volume to each lane group.
+    /// Standalone row transforms never allocate a plane for this shortcut.
+    fn sized_plane<D: Direction>(&self, mut view: ArrayViewMut2<'_, F::Complex>) -> bool {
+        if !Self::sized_axes(self.nx, self.ny) {
+            return false;
+        }
+        let data = view.as_mut_slice().expect("invariant: C-order plane");
+        with_2d_scratch::<F::Complex, _>(data.len(), |scratch| {
+            if D::FORWARD {
+                self.sized_pass::<D>(data, scratch, 1);
+            }
+            transpose_matrices(data, scratch, 1, self.nx, self.ny);
+            self.sized_pass::<D>(scratch, data, 0);
+            transpose_matrices(scratch, data, 1, self.ny, self.nx);
+            if !D::FORWARD {
+                self.sized_pass::<D>(data, scratch, 1);
+            }
+        });
+        true
+    }
+
+    fn sized_pass<D: Direction>(
+        &self,
+        data: &mut [F::Complex],
+        dead: &mut [F::Complex],
+        axis: usize,
+    ) {
+        let len = [self.nx, self.ny][axis];
+        if let Some(state) = self.sized[axis].as_deref() {
+            let required = four_step::scratch_len(len).expect("admitted sized lane");
+            lanes::grouped(data, dead, len, required, |lane, scratch| {
+                lanes::transform::<F, D>(state, lane, scratch)
+            });
+            return;
+        }
+        let twiddles = match (axis, D::FORWARD) {
+            (0, true) => self.twiddle_col_fwd.as_deref(),
+            (0, false) => self.col_inv_twiddles(),
+            (_, true) => self.twiddle_row_fwd.as_deref(),
+            (_, false) => self.row_inv_twiddles(),
+        }
+        .expect("power-of-two axis");
+        macro_rules! stockham {
+            ($log:literal) => {
+                // Group four Stockham lanes per task, sharing one lane of scratch.
+                lanes::grouped(data, dead, len, 4 * len, |lane, scratch| {
+                    let scratch = &mut scratch[..len];
+                    if D::NORMALIZE {
+                        F::stockham_forward_normalized_sized::<$log>(lane, scratch, twiddles);
+                    } else {
+                        F::stockham_forward_sized::<$log>(lane, scratch, twiddles);
+                    }
+                })
+            };
+        }
+        match len {
+            256 => stockham!(8),
+            512 => stockham!(9),
+            1024 => stockham!(10),
+            _ => unreachable!("sized axis"),
+        }
     }
 
     /// The inverse row table, built on first use: forward-only plans never

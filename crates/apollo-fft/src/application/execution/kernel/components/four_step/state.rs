@@ -60,6 +60,14 @@ impl<F: MixedRadixScalar<Complex = eunomia::Complex<F>>> FourStepState<F> {
         Self { len, decomposition }
     }
 
+    /// Sized ND lanes use the planar decomposition. Other decompositions
+    /// keep their existing lazy policy.
+    pub(crate) fn prepare_planar_forward(&self) {
+        if let Decomposition::Planar(planar) = &self.decomposition {
+            planar.prepare_forward();
+        }
+    }
+
     pub(super) fn row_tables<const INVERSE: bool>(
         rows: &[OnceLock<RowTables<F::Complex>>; 2],
         first_len: usize,

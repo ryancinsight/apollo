@@ -3,6 +3,9 @@ use super::super::lanes::{Direction, Forward, Inverse, InverseUnnormalized};
 use super::super::twiddles::cached_power_of_two_twiddle;
 use super::passes::{self, AxisLanes};
 use super::rotated::RotatedSpectrum;
+use crate::application::execution::kernel::components::base128::instance_major::{
+    transform_64, State64,
+};
 use crate::application::execution::kernel::mixed_radix::scalar::plan_scratch::PlanScratch;
 use crate::application::execution::kernel::mixed_radix::MixedRadixScalar;
 use crate::application::execution::kernel::real_fft::split_twiddle_table;
@@ -15,6 +18,8 @@ use std::sync::Arc;
 
 /// Reusable separable 3D FFT plan generic over `MixedRadixScalar`.
 pub struct FftPlan3D<F: MixedRadixScalar> {
+    // A single immutable register plan serves every 64-point axis.
+    base64: Option<Arc<State64<F>>>,
     pub(crate) nx: usize,
     pub(crate) ny: usize,
     pub(crate) nz: usize,
@@ -67,6 +72,11 @@ where
         let m = nz / 2;
         let nz_c_val = m + 1;
         Self {
+            base64: if [nx, ny, nz].contains(&64) {
+                State64::new_if_supported(64).map(Arc::new)
+            } else {
+                None
+            },
             nx,
             ny,
             nz,
@@ -461,6 +471,35 @@ where
             (2, false) => self.z_inv_twiddles(),
             _ => unreachable!("invariant: the entry points validate the axis"),
         };
-        lanes::lane_over::<F, D>(twiddles)
+        let fallback = lanes::lane_over::<F, D>(twiddles);
+        let prepared = self
+            .base64
+            .as_deref()
+            .filter(|_| [self.nx, self.ny, self.nz][axis] == 64)
+            .map(|state| {
+                if D::FORWARD {
+                    state.forward()
+                } else {
+                    state.inverse()
+                }
+            });
+        move |lane| {
+            if let Some(plan) = prepared {
+                let done = if D::FORWARD {
+                    transform_64::<F, false>(lane, plan)
+                } else {
+                    transform_64::<F, true>(lane, plan)
+                };
+                assert!(
+                    done,
+                    "invariant: prepared base-64 capability remains available"
+                );
+                if D::NORMALIZE {
+                    F::normalize(lane, 64);
+                }
+            } else {
+                fallback(lane);
+            }
+        }
     }
 }

@@ -259,3 +259,46 @@ fn task_geometry_preserves_the_established_crossover() {
     // opportunity deliberately retains the existing serial decision.
     check_decisions::<Complex<f32>>(&[(25_000, 5, false), (32_768, 4, true)]);
 }
+
+#[test]
+#[cfg(not(miri))]
+fn prepared_axes_match_analytic_spectra_and_preserve_padding() {
+    macro_rules! check {
+        ($f:ty, $x:literal, $y:literal) => {{
+            let eps = f64::from(<$f>::EPSILON) / 2.0;
+            let plane = FftPlan2D::<$f>::new(Shape2D::new($x, $y).expect("test plane"));
+            check_layout(
+                [$x, $y],
+                Storage::Interleaved,
+                eps,
+                |v| plane.forward_complex_leto_inplace(v),
+                |v| plane.inverse_complex_leto_inplace(v),
+            );
+            let volume = FftPlan3D::<$f>::new(Shape3D::new(64, 4, 64).expect("test volume"));
+            check_layout(
+                [64, 4, 64],
+                Storage::Dense,
+                eps,
+                |v| volume.forward_complex_leto_inplace(v),
+                |v| volume.inverse_complex_leto_inplace(v),
+            );
+        }};
+    }
+    check!(f32, 256, 512);
+    check!(f64, 1024, 256);
+}
+
+#[test]
+#[cfg(not(miri))]
+fn prepared_unnormalized_inverse_scales_every_sample() {
+    let plan = FftPlan2D::<f64>::new(Shape2D::new(256, 256).expect("test shape"));
+    let mut plane = leto::Array2::from_shape_fn([256, 256], |[x, y]| {
+        Complex64::new(if x == 1 && y == 3 { 1. } else { 0. }, 0.)
+    });
+    plan.inverse_complex_unnorm_inplace(&mut plane);
+    for (i, z) in plane.iter().enumerate() {
+        let phase = std::f64::consts::TAU * ((i / 256 + 3 * (i % 256)) % 256) as f64 / 256.;
+        let (im, re) = phase.sin_cos();
+        assert!((z.re - re).hypot(z.im - im) < 1e-12, "index {i}: {z:?}");
+    }
+}

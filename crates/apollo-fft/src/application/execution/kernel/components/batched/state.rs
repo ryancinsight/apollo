@@ -29,6 +29,12 @@ impl<T: BatchedPlanCache> PlanarState<T> {
         }
     }
 
+    /// Prepare only the tables consumed by forward axis passes.
+    pub(crate) fn prepare_forward(&self) {
+        self.plans::<false>();
+        self.fold();
+    }
+
     /// Executes one direction while retaining every initialized table.
     pub(crate) fn execute<const INVERSE: bool>(
         &self,
