@@ -19,9 +19,15 @@ pub(super) fn forward_half_into<T: RealFftData>(
     input: &[T],
     out: &mut [Complex<T::PlanScalar>],
 ) {
-    split::forward(input, out, split_twiddles(input.len()), |packed| {
-        half_plan.forward_complex_slice_inplace(packed);
-    });
+    debug_assert_eq!(input.len(), 2 * half_plan.n);
+    split::forward(
+        input,
+        out,
+        half_plan.split_twiddles().iter().copied(),
+        |packed| {
+            half_plan.forward_complex_slice_inplace(packed);
+        },
+    );
 }
 
 pub(super) fn inverse_half_into<T: RealFftData>(
@@ -30,9 +36,15 @@ pub(super) fn inverse_half_into<T: RealFftData>(
     out: &mut [T],
 ) {
     let n = out.len();
-    split::inverse_packed::<T>(input, n, split_twiddles(n), |packed| {
-        half_plan.inverse_complex_slice_inplace(packed);
-    });
+    debug_assert_eq!(n, 2 * half_plan.n);
+    split::inverse_packed::<T>(
+        input,
+        n,
+        half_plan.split_twiddles().iter().copied(),
+        |packed| {
+            half_plan.inverse_complex_slice_inplace(packed);
+        },
+    );
     split::unpack(&input[..n / 2], out);
 }
 
@@ -122,4 +134,59 @@ pub(super) fn inverse_static_into<T: RealFftData, const N: usize>(
     scratch.assign(&input.view());
     StaticFftPlan1D::<T::PlanScalar, N>::new().inverse_complex_inplace(scratch);
     fill_real(scratch, output);
+}
+
+#[cfg(test)]
+mod split_twiddle_table_tests {
+    use super::split;
+    use crate::application::execution::kernel::real_fft::split_twiddle_table;
+    use crate::application::execution::plan::fft::dimension_1d::FftPlan1D;
+    use crate::domain::metadata::shape::Shape1D;
+    use eunomia::{Complex32, Complex64};
+
+    /// The 1-D real split must untangle with the directly evaluated split
+    /// twiddle table — the table the 2-D and 3-D plans retain for their
+    /// lanes — not the restarted recurrence the plan-free route regenerates
+    /// per call. The two sources differ in the last bits (the recurrence is
+    /// the term the real-split parity tolerance carries an allowance for),
+    /// so pin the public half-spectrum output bitwise against the same
+    /// split driven by the table.
+    #[test]
+    fn forward_half_into_uses_directly_evaluated_split_twiddles() {
+        for &n in &[512usize, 400] {
+            let input32: Vec<f32> = (0..n)
+                .map(|i| (0.013 * i as f32).sin() + 0.5 * (0.007 * i as f32).cos())
+                .collect();
+            let mut api = vec![Complex32::new(0.0, 0.0); n / 2 + 1];
+            crate::fft_1d_slice_half_into::<f32>(&input32, &mut api);
+            let plan32 = FftPlan1D::<f32>::new(
+                Shape1D::new(n / 2).expect("half length is a valid 1D shape"),
+            );
+            let mut reference = vec![Complex32::new(0.0, 0.0); n / 2 + 1];
+            split::forward::<f32>(
+                &input32,
+                &mut reference,
+                split_twiddle_table::<f32>(n).iter().copied(),
+                |packed| plan32.forward_complex_slice_inplace(packed),
+            );
+            assert_eq!(api, reference, "f32 n={n}");
+
+            let input64: Vec<f64> = (0..n)
+                .map(|i| (0.013 * i as f64).sin() + 0.5 * (0.007 * i as f64).cos())
+                .collect();
+            let mut api64 = vec![Complex64::new(0.0, 0.0); n / 2 + 1];
+            crate::fft_1d_slice_half_into::<f64>(&input64, &mut api64);
+            let plan64 = FftPlan1D::<f64>::new(
+                Shape1D::new(n / 2).expect("half length is a valid 1D shape"),
+            );
+            let mut reference64 = vec![Complex64::new(0.0, 0.0); n / 2 + 1];
+            split::forward::<f64>(
+                &input64,
+                &mut reference64,
+                split_twiddle_table::<f64>(n).iter().copied(),
+                |packed| plan64.forward_complex_slice_inplace(packed),
+            );
+            assert_eq!(api64, reference64, "f64 n={n}");
+        }
+    }
 }
