@@ -279,16 +279,75 @@ fn spherical_harmonic_nonnegative_order(
     Complex64::new(angle.cos(), angle.sin()) * (normalization * associated)
 }
 
-/// Evaluate the associated Legendre polynomial `P_l^m(x)` with Condon-Shortley phase.
+/// Evaluate the associated Legendre polynomial `P_l^m(x)` with the
+/// Condon-Shortley phase.
 ///
-/// Implements Theorem 1 (module-level documentation): upward recurrence in degree `l`
-/// at fixed order `m`, seeded by `P_m^m(x) = (-1)^m (2m-1)!! (1-x^2)^{m/2}`.
+/// Implements Theorem 1 (module-level documentation): upward recurrence in
+/// degree `l` at fixed order `m`, seeded by
+/// `P_m^m(x) = (-1)^m (2m-1)!! (1-x^2)^{m/2}`.
 ///
-/// The argument `x` must lie in `[-1, 1]`; values slightly outside due to floating-point
-/// rounding are clamped via `(1 - x^2).max(0.0)` before taking the square root.
-pub(crate) fn associated_legendre(degree: usize, order: usize, x: f64) -> f64 {
+/// # Convention
+///
+/// The Condon-Shortley phase `(-1)^m` is included, matching DLMF §14.7 and
+/// the spherical harmonics built on this function in this crate:
+/// `P_1^1(x) = -sqrt(1 - x^2)`, not `+sqrt(1 - x^2)`. Conventions that omit
+/// the phase (e.g. some geodesy normalizations) differ by `(-1)^m` for
+/// odd `m`.
+///
+/// The argument is `x = cos θ` for the polar angle `θ`, in `[-1, 1]`. Only
+/// non-negative orders are exposed; negative orders follow from
+/// `P_l^{-m} = (-1)^m (l-m)!/(l+m)! P_l^m` and are resolved by
+/// [`spherical_harmonic`] for the harmonic itself.
+///
+/// Values of `x` slightly outside `[-1, 1]` through floating-point rounding
+/// of `cos θ` are tolerated: `1 - x^2` is clamped at zero before the square
+/// root, so the seed degrades gracefully to the pole value.
+///
+/// # Panics
+///
+/// Panics if `order > degree`.
+///
+/// # Example
+///
+/// ```
+/// use apollo_sht::associated_legendre;
+///
+/// // P_2^0(x) = (3x^2 - 1)/2, so P_2^0(0.5) = -0.125.
+/// assert!((associated_legendre(2, 0, 0.5) + 0.125).abs() < 1e-15);
+/// // P_1^1(x) = -sqrt(1 - x^2) with the Condon-Shortley phase.
+/// assert!((associated_legendre(1, 1, 0.5) + 0.75_f64.sqrt()).abs() < 1e-15);
+/// ```
+#[must_use]
+pub fn associated_legendre(degree: usize, order: usize, x: f64) -> f64 {
+    assert!(
+        order <= degree,
+        "associated Legendre requires order <= degree, got order {order}, degree {degree}"
+    );
+    associated_legendre_pair(degree, order, x).0
+}
+
+/// Evaluate the last two values of Bonnet's recurrence at fixed order `m`:
+/// `(P_l^m(x), P_{l-1}^m(x))`.
+///
+/// This is the crate's single Legendre recurrence implementation (Theorem 1 in
+/// the module-level documentation). [`associated_legendre`] takes the first
+/// component; [`legendre_and_derivative`] consumes the pair at `m = 0`, where
+/// the second component feeds the derivative identity, so the Gauss-Legendre
+/// node code shares this recurrence instead of carrying its own.
+///
+/// When `l == m` the companion value `P_{l-1}^m` is zero by convention (the
+/// order exceeds the degree, so the function vanishes identically) and `0.0`
+/// is returned for it.
+fn associated_legendre_pair(degree: usize, order: usize, x: f64) -> (f64, f64) {
     debug_assert!(order <= degree);
-    let one_minus_x2 = (1.0 - x * x).max(0.0);
+    // `1 - x^2` in factored form: near the poles `x * x` rounds at full
+    // magnitude and the subtraction cancels, leaving `1 - x^2` with relative
+    // error ~ulp/(1 - x^2), which the seed then raises to the power `m`
+    // (at x = 1 - 1e-6, m = 85 that alone costs ~5e-10 relative). The
+    // factors `1 - x` and `1 + x` are each computed without cancellation
+    // (exactly, for |x| in [1/2, 1], by Sterbenz), so the product keeps
+    // full relative precision at every x.
+    let one_minus_x2 = ((1.0 - x) * (1.0 + x)).max(0.0);
     let mut p_mm = 1.0;
     if order > 0 {
         let sqrt_term = one_minus_x2.sqrt();
@@ -299,12 +358,12 @@ pub(crate) fn associated_legendre(degree: usize, order: usize, x: f64) -> f64 {
         }
     }
     if degree == order {
-        return p_mm;
+        return (p_mm, 0.0);
     }
 
-    let mut p_mmp1 = x * (2 * order + 1) as f64 * p_mm;
+    let p_mmp1 = x * (2 * order + 1) as f64 * p_mm;
     if degree == order + 1 {
-        return p_mmp1;
+        return (p_mmp1, p_mm);
     }
 
     let mut p_lm_minus_two = p_mm;
@@ -316,8 +375,7 @@ pub(crate) fn associated_legendre(degree: usize, order: usize, x: f64) -> f64 {
         p_lm_minus_two = p_lm_minus_one;
         p_lm_minus_one = p_lm;
     }
-    p_mmp1 = p_lm_minus_one;
-    p_mmp1
+    (p_lm_minus_one, p_lm_minus_two)
 }
 
 /// Compute `N_lm = sqrt((2l+1)/(4π) * (l-m)!/(l+m)!)`.
@@ -347,22 +405,17 @@ fn factorial_ratio(numerator: usize, denominator: usize) -> f64 {
 
 /// Evaluate the Legendre polynomial `P_n(x)` and its derivative `P_n'(x)`.
 ///
-/// Uses the Bonnet recurrence `(n) P_n = (2n-1) x P_{n-1} - (n-1) P_{n-2}` (the `m=0`
-/// specialisation of Theorem 1) and the derivative identity
-/// `P_n'(x) = n (x P_n(x) - P_{n-1}(x)) / (x^2 - 1)` for `|x| != 1`.
+/// The values come from [`associated_legendre_pair`] at `m = 0` — the Bonnet
+/// recurrence `(n) P_n = (2n-1) x P_{n-1} - (n-1) P_{n-2}` is the `m = 0`
+/// specialisation of Theorem 1, so this shares the crate's one Legendre
+/// recurrence rather than duplicating it — combined with the derivative
+/// identity `P_n'(x) = n (x P_n(x) - P_{n-1}(x)) / (x^2 - 1)` for `|x| != 1`.
 /// Called by `gauss_legendre_nodes_weights` during Newton iteration (Theorem 2).
 fn legendre_and_derivative(degree: usize, x: f64) -> (f64, f64) {
     if degree == 0 {
         return (1.0, 0.0);
     }
-    let mut p_nm2 = 1.0;
-    let mut p_nm1 = x;
-    for ell in 2..=degree {
-        let ell_f = ell as f64;
-        let p_n = ((2.0 * ell_f - 1.0) * x * p_nm1 - (ell_f - 1.0) * p_nm2) / ell_f;
-        p_nm2 = p_nm1;
-        p_nm1 = p_n;
-    }
-    let derivative = degree as f64 * (x * p_nm1 - p_nm2) / (x * x - 1.0);
-    (p_nm1, derivative)
+    let (p_n, p_nm1) = associated_legendre_pair(degree, 0, x);
+    let derivative = degree as f64 * (x * p_n - p_nm1) / (x * x - 1.0);
+    (p_n, derivative)
 }
