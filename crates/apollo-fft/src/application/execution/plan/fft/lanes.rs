@@ -150,6 +150,21 @@ pub(super) fn execute<F, D: Direction>(
         .four_step
         .as_deref()
         .expect("invariant: the bounded owner holds four-step state at every lane-gate length");
+    grouped(active, companion, lane_len, required, |lane, scratch| {
+        transform::<F, D>(state, lane, scratch)
+    });
+}
+
+/// A synchronous submission borrows disjoint parts of the dead volume.
+/// Each task executes several complete lanes with one scratch slice.
+pub(super) fn grouped<T: Send>(
+    active: &mut [T],
+    companion: &mut [T],
+    lane_len: usize,
+    required: usize,
+    run: impl Fn(&mut [T], &mut [T]) + Send + Sync,
+) {
+    assert!(required > 0 && required <= companion.len());
     assert!(companion.len() >= active.len());
     // A group is an integral number of lanes; both factors are bounded by
     // the companion length, which is a valid allocated complex slice.
@@ -169,12 +184,12 @@ pub(super) fn execute<F, D: Direction>(
             #[cfg(all(test, not(miri)))]
             crate::application::execution::kernel::worker_quiescence::record_worker();
             for lane in group.chunks_exact_mut(lane_len) {
-                transform::<F, D>(state, lane, scratch);
+                run(lane, scratch);
             }
         },
     );
     for lane in remainder.chunks_exact_mut(lane_len) {
-        transform::<F, D>(state, lane, &mut companion[..required]);
+        run(lane, &mut companion[..required]);
     }
 }
 
@@ -330,7 +345,7 @@ pub(super) fn units<A: Send>(
     );
 }
 
-fn transform<F, D: Direction>(
+pub(super) fn transform<F, D: Direction>(
     state: &four_step::FourStepState<F>,
     lane: &mut [F::Complex],
     scratch: &mut [F::Complex],

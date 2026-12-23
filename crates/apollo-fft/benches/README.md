@@ -106,3 +106,46 @@ tables up to 512 KiB per table (bounded; see
 `STRONG_POW2_TABLE_MAX_BYTES` in the mixed-radix twiddle cache), so a
 transient fetch of a retained size costs ~7 ns instead of a rebuild
 (939 µs at n=32768 before).
+
+## ND execution and allocation gate (#800, #802)
+
+Use two clean worktrees on one host. Copy the candidate's `alloc_audit.rs`
+and `alloc_audit/` directory into the control worktree when the baseline
+predates this probe. In each tree build with the same pinned compiler and
+`cargo build --locked --release -p apollo-fft --bench alloc_audit`. Copy
+the executable from each tree's `target/release/deps` into a separate
+location. Stop concurrent builds before comparing.
+
+```sh
+APOLLO_ND=runtime /tmp/candidate
+APOLLO_ND=f64-64 /tmp/candidate
+python3 scripts/compare_nd.py /tmp/control /tmp/candidate
+taskset -c 2 python3 scripts/compare_nd.py /tmp/control /tmp/candidate
+```
+
+Choose an allowed CPU for the affinity run. The runner compares f32 and f64
+at 64³, 256² and 1024². Each of six counterbalanced pairs launches fresh
+processes. The output reports medians across processes. Plan and cold rows
+cover one call each. Warm times are medians of eleven calls, with allocation
+counts and requested bytes summed across those calls. The global allocator
+counts allocation and reallocation requests, including concurrent runtime
+activity. Bytes do not measure peak or retained memory. The idle-boundary
+test separately checks Mnemosyne and the global allocator after worker park.
+
+The axis budget is 30 times the serial prepared 1D traversal per point,
+the upper end of the original review range. A full transform receives one
+such budget per dimension. The gate also rejects a slowdown above 20% in
+at least five pairs on any axis or full transform, or higher median warm
+allocation totals for a full transform. Inspect smaller changes and cold
+costs independently. The Leto pair exercises the two axis-0 moves in isolation.
+Cache state and scheduling prevent interpreting it as an additive component.
+
+The dynamic plane path applies when both extents are in {256, 512, 1024}.
+It lends the inactive volume across a synchronous join. Standalone columns
+have that volume too. Standalone rows retain the normal park/release policy
+because they have no dead volume or later pass. Acquiring an entire plane
+to save a lane allocation would increase their peak storage. The 64-point
+volume kernel shares one forward plan where supported. Inverse construction
+remains lazy. Moirai startup belongs to the process. Applications needing
+predictable first-use latency can initialize Moirai at startup. Creating a
+plan alone should not launch a process-wide thread pool.
