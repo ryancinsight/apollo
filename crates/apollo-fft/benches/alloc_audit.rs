@@ -82,6 +82,10 @@ fn audit_1d(route: &str, n: usize) {
 }
 
 fn main() {
+    if let Ok(case) = std::env::var("APOLLO_ND") {
+        nd::run(&case);
+        return;
+    }
     println!("kind,route,n,plan_allocs,plan_bytes,cold_fwd_allocs,cold_fwd_bytes,warm_fwd_allocs,warm_fwd_bytes,cold_inv_allocs,cold_inv_bytes,warm_inv_allocs,warm_inv_bytes");
     audit_1d("pot", 1024);
     audit_1d("pot", 4096);
@@ -127,3 +131,6 @@ fn main() {
     println!("3d,grid,32768,{pc},{pb},{c1},{b1},{c2},{b2},0,0,0,0");
     std::hint::black_box(&plan3);
 }
+
+#[path = "alloc_audit/nd.rs"]
+mod nd;
