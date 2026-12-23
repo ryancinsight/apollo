@@ -256,3 +256,36 @@ fn static_volume_reuses_workspace_after_worker_idle() {
     check_volume::<f32>(Planning::Static, f64::from(f32::EPSILON) / 2.0);
     check_volume::<f64>(Planning::Static, f64::EPSILON / 2.0);
 }
+
+#[test]
+fn sized_plane_reuses_workspace_after_worker_idle() {
+    if crate::lib_tests::process::isolate(concat!(
+        module_path!(),
+        "::sized_plane_reuses_workspace_after_worker_idle"
+    )) {
+        return;
+    }
+    macro_rules! check {
+        ($f:ty) => {{
+            let shape = [256, 256];
+            let layout = Layout::c_contiguous(shape).expect("matrix layout");
+            let plan = FftPlan2D::<$f>::new(Shape2D::new(256, 256).expect("matrix shape"));
+            check_submissions(
+                shape,
+                f64::from(<$f>::EPSILON) / 2.0,
+                |buf| {
+                    plan.forward_complex_leto_inplace(
+                        ArrayViewMut::try_new(layout, buf).expect("forward view"),
+                    )
+                },
+                |buf| {
+                    plan.inverse_complex_leto_inplace(
+                        ArrayViewMut::try_new(layout, buf).expect("inverse view"),
+                    )
+                },
+            );
+        }};
+    }
+    check!(f32);
+    check!(f64);
+}

@@ -47,8 +47,8 @@ macro_rules! probe {
         println!("plan,{pn},{pc},{pb}\ncold,{cn},{cc},{cb}");
         let restore = |a: &mut leto::$kind<Complex<$f>>| {
             a.as_slice_mut()
-                .unwrap()
-                .copy_from_slice(seed.as_slice().unwrap())
+                .expect("valid benchmark geometry")
+                .copy_from_slice(seed.as_slice().expect("dense seed"))
         };
         sample("full", &mut data, restore, |a| {
             plan.forward_complex_inplace(a)
@@ -61,20 +61,22 @@ macro_rules! probe {
         }
         let mut aux = vec![zero; count];
         sample("leto_pair", &mut data, restore, |a| {
-            let x = a.as_slice_mut().unwrap();
-            <$f>::transpose_complex_matrices(x, &mut aux, 1, n, count / n).unwrap();
-            <$f>::transpose_complex_matrices(&aux, x, 1, count / n, n).unwrap();
+            let x = a.as_slice_mut().expect("dense input");
+            <$f>::transpose_complex_matrices(x, &mut aux, 1, n, count / n)
+                .expect("valid benchmark geometry");
+            <$f>::transpose_complex_matrices(&aux, x, 1, count / n, n)
+                .expect("valid benchmark geometry");
         });
         sample("copy", &mut data, restore, |a| {
-            aux.copy_from_slice(black_box(a.as_slice().unwrap()))
+            aux.copy_from_slice(black_box(a.as_slice().expect("dense seed")))
         });
         black_box(&aux);
-        let line = FftPlan1D::<$f>::new(Shape1D::new(n).unwrap());
+        let line = FftPlan1D::<$f>::new(Shape1D::new(n).expect("valid benchmark geometry"));
         let mut input = vec![zero; n];
         input[0] = one;
         line.forward_complex_slice_inplace(&mut input);
         sample("lines", &mut data, restore, |a| {
-            for lane in a.as_slice_mut().unwrap().chunks_exact_mut(n) {
+            for lane in a.as_slice_mut().expect("dense input").chunks_exact_mut(n) {
                 line.forward_complex_slice_inplace(lane);
             }
         });
@@ -82,8 +84,13 @@ macro_rules! probe {
 }
 
 pub(super) fn run(case: &str) {
-    let (precision, size) = case.split_once('-').unwrap();
-    let n = size.parse::<usize>().unwrap();
+    if case == "runtime" {
+        let ((), (ns, calls, bytes)) = measure(moirai::initialize);
+        println!("runtime,{ns},{calls},{bytes}");
+        return;
+    }
+    let (precision, size) = case.split_once('-').expect("APOLLO_ND=f32-64 or similar");
+    let n = size.parse::<usize>().expect("numeric axis length");
     macro_rules! shape {
         ($f:ty) => {{
             let impulse = |origin: bool| Complex::<$f>::new(if origin { 1. } else { 0. }, 0.);
@@ -94,7 +101,7 @@ pub(super) fn run(case: &str) {
                     3,
                     Array3,
                     leto::Array3::from_shape_fn([n; 3], |i| impulse(i == [0; 3])),
-                    FftPlan3D::<$f>::new(Shape3D::new(n, n, n).unwrap())
+                    FftPlan3D::<$f>::new(Shape3D::new(n, n, n).expect("valid benchmark geometry"))
                 ),
                 256 | 1024 => probe!(
                     $f,
@@ -102,7 +109,7 @@ pub(super) fn run(case: &str) {
                     2,
                     Array2,
                     leto::Array2::from_shape_fn([n; 2], |i| impulse(i == [0; 2])),
-                    FftPlan2D::<$f>::new(Shape2D::new(n, n).unwrap())
+                    FftPlan2D::<$f>::new(Shape2D::new(n, n).expect("valid benchmark geometry"))
                 ),
                 _ => panic!("unsupported size"),
             }
