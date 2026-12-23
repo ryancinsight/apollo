@@ -38,7 +38,10 @@ fn check_impulse<F, const INVERSE: bool, const NORMALIZE: bool>(
     unit_roundoff: f64,
     extra_workspace: usize,
 ) where
-    F: MixedRadixScalar<Complex = Complex<F>> + From<f32> + Into<f64>,
+    F: MixedRadixScalar<Complex = Complex<F>>
+        + From<f32>
+        + Into<f64>
+        + super::super::state::FourStepStateCache,
 {
     let zero = Complex::new(F::from(0.0), F::from(0.0));
     let mut data = vec![zero; n];

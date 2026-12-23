@@ -2,7 +2,10 @@
 
 use crate::application::execution::kernel::components::batched::{planar_applies, PlanarState};
 use crate::application::execution::kernel::mixed_radix::MixedRadixScalar;
+use rustc_hash::FxHashMap;
+use std::cell::RefCell;
 use std::sync::{Arc, OnceLock};
+use std::thread::LocalKey;
 
 pub(super) struct RowTables<C> {
     pub(super) first: Arc<[C]>,
@@ -75,4 +78,70 @@ impl<F: MixedRadixScalar<Complex = eunomia::Complex<F>>> FourStepState<F> {
             },
         })
     }
+}
+
+/// Largest length whose state the stateless route retains per thread.
+///
+/// The plan route retains the state it selects inside the plan. The stateless
+/// route has no plan, so without retention every call rebuilt the
+/// decomposition — measured at roughly 23 allocations and 9 KiB per f64
+/// length-256 call, a cost the ND lane passes paid per lane. The retained
+/// lengths are exactly the stateless route's working set (the f64 sized
+/// dispatch diverts to four-step from 256 upward, and the lane-owner
+/// mechanism takes over above 1024 in ND passes); at 4096 a state retains
+/// well under 200 KiB, and the power-of-two ladder admits at most five
+/// lengths per precision. Larger lengths are constructed per call, as
+/// before: retaining unbounded states is the plan route's business.
+const STATE_CACHE_MAX_LEN: usize = 4096;
+
+/// Retained stateless-route states for one precision, keyed by length.
+type StateCache<F> = RefCell<FxHashMap<usize, Arc<FourStepState<F>>>>;
+
+thread_local! {
+    static FOUR_STEP_STATES_F32: StateCache<f32> = RefCell::new(FxHashMap::default());
+    static FOUR_STEP_STATES_F64: StateCache<f64> = RefCell::new(FxHashMap::default());
+}
+
+mod cache_sealed {
+    pub trait Sealed {}
+    impl Sealed for f32 {}
+    impl Sealed for f64 {}
+}
+
+/// The thread-local cache a scalar precision retains stateless-route
+/// four-step states in, one per concrete precision.
+pub(crate) trait FourStepStateCache: cache_sealed::Sealed + MixedRadixScalar {
+    const CACHE: &'static LocalKey<StateCache<Self>>;
+}
+
+impl FourStepStateCache for f32 {
+    const CACHE: &'static LocalKey<StateCache<Self>> = &FOUR_STEP_STATES_F32;
+}
+
+impl FourStepStateCache for f64 {
+    const CACHE: &'static LocalKey<StateCache<Self>> = &FOUR_STEP_STATES_F64;
+}
+
+/// The four-step state for `len` on this thread, constructing and retaining
+/// it on first use at cacheable lengths.
+///
+/// The returned state is the same object across calls at one length, so its
+/// lazily built tables are built once. Execution is unchanged: the state is
+/// immutable configuration plus `OnceLock` tables, executed through `&self`
+/// exactly as the plan route already shares one state across tasks.
+pub(crate) fn cached_state<F>(len: usize) -> Arc<FourStepState<F>>
+where
+    F: MixedRadixScalar<Complex = eunomia::Complex<F>> + FourStepStateCache,
+{
+    if len > STATE_CACHE_MAX_LEN {
+        return Arc::new(FourStepState::new(len));
+    }
+    F::CACHE.with(|cache| {
+        let mut cache = cache.borrow_mut();
+        Arc::clone(
+            cache
+                .entry(len)
+                .or_insert_with(|| Arc::new(FourStepState::new(len))),
+        )
+    })
 }

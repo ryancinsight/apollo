@@ -11,7 +11,7 @@ use crate::application::execution::kernel::mixed_radix::MixedRadixScalar;
 #[cfg(test)]
 #[inline]
 pub(crate) fn try_four_step<
-    F: MixedRadixScalar<Complex = eunomia::Complex<F>>,
+    F: MixedRadixScalar<Complex = eunomia::Complex<F>> + super::state::FourStepStateCache,
     const INVERSE: bool,
     const NORMALIZE: bool,
 >(

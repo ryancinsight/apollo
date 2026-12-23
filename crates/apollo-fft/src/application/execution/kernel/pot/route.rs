@@ -16,6 +16,7 @@
 //! behind at run time.
 
 use super::strategies::{PoTStrategy, StockhamAutosort};
+use crate::application::execution::kernel::components::four_step::FourStepStateCache;
 use crate::application::execution::kernel::mixed_radix::MixedRadixScalar;
 use eunomia::Complex;
 
@@ -40,7 +41,7 @@ pub(crate) trait PotRoute: PoTStrategy + Default {
         data: &mut [F::Complex],
         twiddles: &[F::Complex],
     ) where
-        F: MixedRadixScalar<Complex = Complex<F>>;
+        F: MixedRadixScalar<Complex = Complex<F>> + FourStepStateCache;
 }
 
 impl PotRoute for StockhamAutosort {
@@ -52,7 +53,7 @@ impl PotRoute for StockhamAutosort {
         data: &mut [F::Complex],
         twiddles: &[F::Complex],
     ) where
-        F: MixedRadixScalar<Complex = Complex<F>>,
+        F: MixedRadixScalar<Complex = Complex<F>> + FourStepStateCache,
     {
         let n = data.len();
         debug_assert!(Self::admits(n), "stockham route requires a power of two");
@@ -102,7 +103,7 @@ impl PotRoute for FourStep {
         data: &mut [F::Complex],
         _twiddles: &[F::Complex],
     ) where
-        F: MixedRadixScalar<Complex = Complex<F>>,
+        F: MixedRadixScalar<Complex = Complex<F>> + FourStepStateCache,
     {
         let n = data.len();
         use crate::application::execution::kernel::components::four_step;
