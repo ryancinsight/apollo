@@ -302,3 +302,33 @@ fn prepared_unnormalized_inverse_scales_every_sample() {
         assert!((z.re - re).hypot(z.im - im) < 1e-12, "index {i}: {z:?}");
     }
 }
+
+#[test]
+#[cfg(not(miri))]
+fn standalone_prepared_columns_keep_each_impulse_in_its_column() {
+    macro_rules! check {
+        ($f:ty, $tolerance:expr) => {{
+            let plan = FftPlan2D::<$f>::new(Shape2D::new(512, 256).expect("test shape"));
+            let mut plane = leto::Array2::from_shape_fn([512, 256], |[x, y]| {
+                Complex::<$f>::new(if x == 3 && y == 17 { 1. } else { 0. }, 0.)
+            });
+            plan.forward_axis_complex_inplace(&mut plane, 0);
+            for (i, z) in plane.iter().enumerate() {
+                let phase = -std::f64::consts::TAU * (3 * (i / 256)) as f64 / 512.;
+                let (im, re) = if i % 256 == 17 {
+                    phase.sin_cos()
+                } else {
+                    (0., 0.)
+                };
+                assert!((f64::from(z.re) - re).hypot(f64::from(z.im) - im) < $tolerance);
+            }
+            plan.inverse_axis_complex_inplace(&mut plane, 0);
+            for (i, z) in plane.iter().enumerate() {
+                let expected = if i == 3 * 256 + 17 { 1. } else { 0. };
+                assert!((f64::from(z.re) - expected).hypot(f64::from(z.im)) < $tolerance);
+            }
+        }};
+    }
+    check!(f32, 2e-5);
+    check!(f64, 1e-12);
+}

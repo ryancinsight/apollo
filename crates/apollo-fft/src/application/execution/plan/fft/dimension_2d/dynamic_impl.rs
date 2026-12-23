@@ -274,9 +274,7 @@ where
             if D::FORWARD {
                 self.sized_pass::<D>(data, scratch, 1);
             }
-            transpose_matrices(data, scratch, 1, self.nx, self.ny);
-            self.sized_pass::<D>(scratch, data, 0);
-            transpose_matrices(scratch, data, 1, self.ny, self.nx);
+            self.columns::<D>(data, scratch, self.ny);
             if !D::FORWARD {
                 self.sized_pass::<D>(data, scratch, 1);
             }
@@ -305,10 +303,13 @@ where
             (_, false) => self.row_inv_twiddles(),
         }
         .expect("power-of-two axis");
+        // Reuse one lane per task. Keep at least 32 groups on a
+        // square plane, capped at Moirai's normal task byte budget.
+        let lanes_per_task =
+            (moirai::UNIT_TASK_BYTES / core::mem::size_of::<F::Complex>() / len).clamp(1, 8);
         macro_rules! stockham {
             ($log:literal) => {
-                // Group four Stockham lanes per task, sharing one lane of scratch.
-                lanes::grouped(data, dead, len, 4 * len, |lane, scratch| {
+                lanes::grouped(data, dead, len, lanes_per_task * len, |lane, scratch| {
                     let scratch = &mut scratch[..len];
                     if D::NORMALIZE {
                         F::stockham_forward_normalized_sized::<$log>(lane, scratch, twiddles);
@@ -380,10 +381,23 @@ where
     /// contiguous lanes, and transposed back.
     pub(crate) fn x_axis_inplace<D: Direction>(&self, data: &mut [F::Complex], row_len: usize) {
         with_2d_scratch::<F::Complex, _>(self.nx * row_len, |scratch| {
-            transpose_matrices(data, scratch, 1, self.nx, row_len);
-            lanes::execute::<F, D>(scratch, data, self.nx, self.lane::<D>(0));
-            transpose_matrices(scratch, data, 1, row_len, self.nx);
+            self.columns::<D>(data, scratch, row_len);
         });
+    }
+
+    fn columns<D: Direction>(
+        &self,
+        data: &mut [F::Complex],
+        scratch: &mut [F::Complex],
+        row_len: usize,
+    ) {
+        transpose_matrices(data, scratch, 1, self.nx, row_len);
+        if row_len == self.ny && Self::sized_axes(self.nx, self.ny) {
+            self.sized_pass::<D>(scratch, data, 0);
+        } else {
+            lanes::execute::<F, D>(scratch, data, self.nx, self.lane::<D>(0));
+        }
+        transpose_matrices(scratch, data, 1, row_len, self.nx);
     }
 
     fn axis_pass_complex<D: Direction>(
