@@ -162,6 +162,122 @@ mod tests {
     }
 
     #[test]
+    fn gauss_legendre_nodes_weights_match_golden_bits() {
+        // Characterization test (apollo #807): the golden fixture pins the
+        // exact f64 bit patterns produced by the pre-dedup implementation, so
+        // folding the Gauss-Legendre node code onto the shared associated
+        // Legendre recurrence must not drift any node or weight by even 1 ulp.
+        let fixture = include_str!("fixtures/gauss_legendre_golden.txt");
+        let mut lines = fixture
+            .lines()
+            .filter(|line| !line.is_empty() && !line.starts_with('#'));
+        let mut sections = 0_usize;
+        while let Some(header) = lines.next() {
+            let n: usize = header
+                .strip_prefix("GLN ")
+                .expect("golden fixture section header")
+                .parse()
+                .expect("golden fixture section size");
+            let (nodes, weights) = gauss_legendre_nodes_weights(n);
+            assert_eq!(nodes.len(), n, "golden fixture node count for n={n}");
+            for (i, (node, weight)) in nodes.iter().zip(weights.iter()).enumerate() {
+                let golden = lines.next().expect("golden fixture value line");
+                let mut fields = golden.split_whitespace();
+                let golden_node = u64::from_str_radix(fields.next().expect("golden node bits"), 16)
+                    .expect("golden node bits are hex");
+                let golden_weight =
+                    u64::from_str_radix(fields.next().expect("golden weight bits"), 16)
+                        .expect("golden weight bits are hex");
+                assert_eq!(
+                    node.to_bits(),
+                    golden_node,
+                    "GL node {i} for n={n} drifted from the golden bits"
+                );
+                assert_eq!(
+                    weight.to_bits(),
+                    golden_weight,
+                    "GL weight {i} for n={n} drifted from the golden bits"
+                );
+            }
+            sections += 1;
+        }
+        assert_eq!(sections, 8, "golden fixture section count");
+    }
+
+    #[test]
+    fn associated_legendre_matches_arb_fixtures_to_degree_85() {
+        // Oracle test (apollo #807): every fixture value is the f64 nearest
+        // an Arb 200-bit evaluation of P_l^m (see the fixture header). The
+        // public recurrence must stay within 1e-11 relative error on the
+        // whole grid — degrees to the real-SH cap of 85, near-pole abscissae
+        // x = +/-(1 - 1e-6) included — and reproduce the exact zeros at
+        // x = 0 (l + m odd) exactly.
+        const ABSCISSAE: [f64; 11] = [
+            -0.999999, -0.99, -0.803, -0.5, -0.125, 0.0, 0.125, 0.5, 0.803, 0.99, 0.999999,
+        ];
+        let fixture = include_str!("fixtures/associated_legendre_arb.txt");
+        let mut rows = 0_usize;
+        let mut max_rel = 0.0_f64;
+        let mut max_at = (0_usize, 0_usize, 0.0_f64);
+        for line in fixture
+            .lines()
+            .filter(|line| !line.is_empty() && !line.starts_with('#'))
+        {
+            let mut fields = line.split(',');
+            let degree: usize = fields
+                .next()
+                .expect("fixture degree")
+                .parse()
+                .expect("degree");
+            let order: usize = fields
+                .next()
+                .expect("fixture order")
+                .parse()
+                .expect("order");
+            for (x, field) in ABSCISSAE.iter().zip(fields) {
+                let expected: f64 = field.parse().expect("fixture value");
+                let computed = associated_legendre(degree, order, *x);
+                if expected == 0.0 {
+                    assert_eq!(
+                        computed, 0.0,
+                        "P_{degree}^{order}({x}) must be exactly zero, got {computed}"
+                    );
+                    continue;
+                }
+                let rel = (computed - expected).abs() / expected.abs();
+                if rel > max_rel {
+                    max_rel = rel;
+                    max_at = (degree, order, *x);
+                }
+            }
+            rows += 1;
+        }
+        assert_eq!(rows, 191, "oracle fixture row count");
+        assert!(
+            max_rel <= 1e-11,
+            "worst relative error {max_rel:.3e} at (l={}, m={}, x={}) exceeds 1e-11",
+            max_at.0,
+            max_at.1,
+            max_at.2
+        );
+    }
+
+    #[test]
+    fn associated_legendre_endpoints() {
+        // P_l^0(1) = 1 and P_l^0(-1) = (-1)^l exactly; for m > 0 the
+        // (1 - x^2)^(m/2) seed makes P_l^m(+/-1) exactly zero.
+        for degree in 0..=12_usize {
+            assert_eq!(associated_legendre(degree, 0, 1.0), 1.0);
+            let expected = if degree % 2 == 0 { 1.0 } else { -1.0 };
+            assert_eq!(associated_legendre(degree, 0, -1.0), expected);
+            for order in 1..=degree {
+                assert_eq!(associated_legendre(degree, order, 1.0), 0.0);
+                assert_eq!(associated_legendre(degree, order, -1.0), 0.0);
+            }
+        }
+    }
+
+    #[test]
     fn gauss_legendre_weights_sum_to_2() {
         use crate::infrastructure::kernel::spherical_harmonic::gauss_legendre_nodes_weights;
         // GL weights for n points sum to 2 = integral_{-1}^{1} 1 dx.
