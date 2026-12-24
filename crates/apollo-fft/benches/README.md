@@ -142,9 +142,11 @@ Cache state and scheduling prevent interpreting it as an additive component.
 
 The dynamic plane path applies when both extents are in {256, 512, 1024}.
 It lends the inactive volume across a synchronous join. Standalone columns
-have that volume too. Standalone rows retain the normal park/release policy
-because they have no dead volume or later pass. Acquiring an entire plane
-to save a lane allocation would increase their peak storage. The 64-point
+have that volume too. Standalone rows borrow the coordinator's 2D role. They use
+one workspace per partition, limited by the worker count, 32 slots and
+the number of workspaces that fit in a plane. Workers retain no borrowed
+storage after the synchronous submission. The caller can release its
+scratch at quiescence using the existing release API. The 64-point
 volume kernel shares one forward plan where supported. Inverse construction
 remains lazy. Moirai startup belongs to the process. Applications needing
 predictable first-use latency can initialize Moirai at startup. Creating a

@@ -155,6 +155,53 @@ pub(super) fn execute<F, D: Direction>(
     });
 }
 
+/// A full plane already has a dead companion. Standalone rows have none,
+/// so lend one workspace per active partition from the coordinator. The
+/// descriptor array stays on the stack and the synchronous join ends every
+/// borrow before the coordinator can reuse or release the bank.
+pub(super) fn sized_groups<T: PlanScratch + Send>(
+    data: &mut [T],
+    dead: Option<&mut [T]>,
+    len: usize,
+    required: usize,
+    group_len: usize,
+    run: impl Fn(&mut [T], &mut [T]) + Send + Sync,
+) {
+    if let Some(companion) = dead {
+        grouped(data, companion, len, group_len, run);
+        return;
+    }
+    const MAX_PARTITIONS: usize = 32;
+    let rows = data.len() / len;
+    let workers = moirai::global().worker_count().clamp(1, MAX_PARTITIONS);
+    // Preserve Moirai’s byte granularity for small planes. Extra partitions
+    // below one task per worker increase wakeups and scratch capacity.
+    let tasks = core::mem::size_of_val(data).div_ceil(moirai::UNIT_TASK_BYTES);
+    let partitions = workers.min(tasks).min(data.len() / required).min(rows);
+    let chunk = rows.div_ceil(partitions) * len;
+    let count = data.len().div_ceil(chunk);
+    T::with_2d_scratch_impl(count * required, |workspace| {
+        let mut pairs = data
+            .chunks_mut(chunk)
+            .zip(workspace.chunks_exact_mut(required));
+        let mut slots: [(&mut [T], &mut [T]); MAX_PARTITIONS] =
+            core::array::from_fn(|_| pairs.next().unwrap_or_default());
+        moirai::for_each_chunk_mut_with::<moirai::Parallel, _, _>(
+            &mut slots[..count],
+            1,
+            |batch| {
+                #[cfg(all(test, not(miri)))]
+                crate::application::execution::kernel::worker_quiescence::record_worker();
+                for (block, scratch) in batch {
+                    for lane in block.chunks_exact_mut(len) {
+                        run(lane, scratch);
+                    }
+                }
+            },
+        );
+    });
+}
+
 /// A synchronous submission borrows disjoint parts of the dead volume.
 /// Each task executes several complete lanes with one scratch slice.
 pub(super) fn grouped<T: Send>(
