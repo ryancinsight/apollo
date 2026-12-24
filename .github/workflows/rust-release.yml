@@ -78,7 +78,7 @@ jobs:
       # Apollo FFT requires Leto interop and its generator macros, so those
       # providers publish in this stage too; a later stage would hold FFT
       # until the next run.
-      cohort-json: '{"apollo-fft-macros":"0.3.2","apollo-leto-interop":"0.24.0","apollo-fft":"0.34.0"}'
+      cohort-json: '{"apollo-fft-macros":"0.3.2","apollo-leto-interop":"0.24.0","apollo-fft":"0.34.1"}'
 
   publish-pending:
     name: Publish pending versions
