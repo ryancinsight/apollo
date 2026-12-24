@@ -108,7 +108,7 @@ jobs:
           "apollo-radon":"0.16.0",
           "apollo-sdft":"0.14.0",
           "apollo-sft":"0.15.0",
-          "apollo-sht":"0.13.0",
+          "apollo-sht":"0.14.0",
           "apollo-stft":"0.16.0",
           "apollo-wavelet":"0.16.0"
         }
