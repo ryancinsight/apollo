@@ -303,6 +303,9 @@ fn spherical_harmonic_nonnegative_order(
 /// of `cos θ` are tolerated: `1 - x^2` is clamped at zero before the square
 /// root, so the seed degrades gracefully to the pole value.
 ///
+/// Qualified through degree 85. Very small near-pole values may round
+/// to zero in binary64, and higher degrees may overflow.
+///
 /// # Panics
 ///
 /// Panics if `order > degree`.
@@ -338,6 +341,7 @@ pub fn associated_legendre(degree: usize, order: usize, x: f64) -> f64 {
 /// When `l == m` the companion value `P_{l-1}^m` is zero by convention (the
 /// order exceeds the degree, so the function vanishes identically) and `0.0`
 /// is returned for it.
+#[inline]
 fn associated_legendre_pair(degree: usize, order: usize, x: f64) -> (f64, f64) {
     debug_assert!(order <= degree);
     // `1 - x^2` in factored form: near the poles `x * x` rounds at full
@@ -348,34 +352,46 @@ fn associated_legendre_pair(degree: usize, order: usize, x: f64) -> (f64, f64) {
     // (exactly, for |x| in [1/2, 1], by Sterbenz), so the product keeps
     // full relative precision at every x.
     let one_minus_x2 = ((1.0 - x) * (1.0 + x)).max(0.0);
-    let mut p_mm = 1.0;
+    // A tiny diagonal can underflow even when the requested higher
+    // degree is normal. Carry an exact power of two through the recurrence.
+    let scaled = order >= 44 && one_minus_x2 < 1.0e-8;
+    let scale = if scaled { 2.0_f64.powi(-512) } else { 1.0 };
+    let mut p_mm = if scaled { 2.0_f64.powi(512) } else { 1.0 };
     if order > 0 {
         let sqrt_term = one_minus_x2.sqrt();
         let mut factor = 1.0;
-        for _ in 1..=order {
+        for _ in 0..order {
             p_mm *= -factor * sqrt_term;
             factor += 2.0;
         }
     }
     if degree == order {
-        return (p_mm, 0.0);
+        return (p_mm * scale, 0.0);
     }
 
     let p_mmp1 = x * (2 * order + 1) as f64 * p_mm;
     if degree == order + 1 {
-        return (p_mmp1, p_mm);
+        return (p_mmp1 * scale, p_mm * scale);
     }
 
     let mut p_lm_minus_two = p_mm;
     let mut p_lm_minus_one = p_mmp1;
     for ell in (order + 2)..=degree {
-        let numerator =
-            (2 * ell - 1) as f64 * x * p_lm_minus_one - (ell + order - 1) as f64 * p_lm_minus_two;
-        let p_lm = numerator / (ell - order) as f64;
+        let leading = (2 * ell - 1) as f64 * x;
+        let trailing = (ell + order - 1) as f64;
+        let denominator = (ell - order) as f64;
+        let p_lm = if order == 0 {
+            // Keep quadrature's rounding order, including its single division.
+            (leading * p_lm_minus_one - trailing * p_lm_minus_two) / denominator
+        } else {
+            // Both quotients are independent of the preceding recurrence
+            // values. Only the products and subtraction form a serial chain.
+            (leading / denominator) * p_lm_minus_one - (trailing / denominator) * p_lm_minus_two
+        };
         p_lm_minus_two = p_lm_minus_one;
         p_lm_minus_one = p_lm;
     }
-    (p_lm_minus_one, p_lm_minus_two)
+    (p_lm_minus_one * scale, p_lm_minus_two * scale)
 }
 
 /// Compute `N_lm = sqrt((2l+1)/(4π) * (l-m)!/(l+m)!)`.

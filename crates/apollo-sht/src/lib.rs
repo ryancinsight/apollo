@@ -23,7 +23,7 @@ pub use infrastructure::kernel::laplace_beltrami::laplace_beltrami_eigenvalue;
 pub use infrastructure::kernel::real_spherical_harmonic::{
     real_spherical_harmonic, RealShError, RealSphericalHarmonicBasis, MAX_REAL_SH_DEGREE,
 };
-pub use infrastructure::kernel::spherical_harmonic::associated_legendre;
+pub use infrastructure::kernel::spherical_harmonic::{associated_legendre, spherical_harmonic};
 
 #[cfg(feature = "wgpu")]
 pub use infrastructure::transport::gpu::*;
