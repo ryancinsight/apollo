@@ -89,31 +89,35 @@ impl GftPlan {
 
     /// Forward graph Fourier transform `U^T x` into caller-owned storage.
     pub fn forward_into(&self, signal: &Array1<f64>, output: &mut Array1<f64>) -> GftResult<()> {
-        self.forward_f64_slice_into(
+        self.transform_slice_into(
             signal.as_slice().expect("GFT signal must be contiguous"),
             output
                 .as_slice_mut()
                 .expect("GFT output must be contiguous"),
+            forward_row,
+            forward_row_hermes,
         )
     }
 
-    /// Forward graph Fourier transform `U^T x` over contiguous f64 slices.
-    pub(crate) fn forward_f64_slice_into(
+    /// Execute a forward or inverse transform over contiguous `f64` slices.
+    fn transform_slice_into(
         &self,
-        signal: &[f64],
+        input: &[f64],
         output: &mut [f64],
+        row_scalar: impl Fn(&[f64], &[f64], usize, usize) -> f64,
+        row_hermes: impl Fn(&[f64], &[f64], usize, usize) -> f64 + Sync,
     ) -> GftResult<()> {
-        if signal.len() != self.n || output.len() != self.n {
+        if input.len() != self.n || output.len() != self.n {
             return Err(GftError::LengthMismatch);
         }
         let work_items = self.n.saturating_mul(self.n);
         if work_items >= GFT_PAR_OP_THRESHOLD {
-            output.par_mut().enumerate(|k, slot| {
-                *slot = forward_row_hermes(&self.basis, signal, self.n, k);
+            output.par_mut().enumerate(|idx, slot| {
+                *slot = row_hermes(&self.basis, input, self.n, idx);
             });
         } else {
-            output.iter_mut().enumerate().for_each(|(k, slot)| {
-                *slot = forward_row(&self.basis, signal, self.n, k);
+            output.iter_mut().enumerate().for_each(|(idx, slot)| {
+                *slot = row_scalar(&self.basis, input, self.n, idx);
             });
         }
         Ok(())
@@ -152,36 +156,16 @@ impl GftPlan {
 
     /// Inverse graph Fourier transform `U X` into caller-owned storage.
     pub fn inverse_into(&self, spectrum: &Array1<f64>, output: &mut Array1<f64>) -> GftResult<()> {
-        self.inverse_f64_slice_into(
+        self.transform_slice_into(
             spectrum
                 .as_slice()
                 .expect("GFT spectrum must be contiguous"),
             output
                 .as_slice_mut()
                 .expect("GFT output must be contiguous"),
+            inverse_row,
+            inverse_row_hermes,
         )
-    }
-
-    /// Inverse graph Fourier transform `U X` over contiguous f64 slices.
-    pub(crate) fn inverse_f64_slice_into(
-        &self,
-        spectrum: &[f64],
-        output: &mut [f64],
-    ) -> GftResult<()> {
-        if spectrum.len() != self.n || output.len() != self.n {
-            return Err(GftError::LengthMismatch);
-        }
-        let work_items = self.n.saturating_mul(self.n);
-        if work_items >= GFT_PAR_OP_THRESHOLD {
-            output.par_mut().enumerate(|i, slot| {
-                *slot = inverse_row_hermes(&self.basis, spectrum, self.n, i);
-            });
-        } else {
-            output.iter_mut().enumerate().for_each(|(i, slot)| {
-                *slot = inverse_row(&self.basis, spectrum, self.n, i);
-            });
-        }
-        Ok(())
     }
 }
 
@@ -234,25 +218,14 @@ pub trait GftStorage: CpuStorage {
         output: &mut Array1<Self>,
         profile: PrecisionProfile,
     ) -> GftResult<()> {
-        profile.ensure_matches(Self::PROFILE, || GftError::PrecisionMismatch)?;
-        if signal.size() != plan.n || output.size() != plan.n {
-            return Err(GftError::LengthMismatch);
-        }
-        with_f64_workspaces(plan.n, |input64, output64| {
-            for (slot, value) in input64.iter_mut().zip(signal.iter().copied()) {
-                *slot = value.to_cpu();
-            }
-            plan.forward_f64_slice_into(input64, output64)?;
-            for (slot, value) in output
-                .as_slice_mut()
-                .expect("contiguous")
-                .iter_mut()
-                .zip(output64.iter().copied())
-            {
-                *slot = Self::from_cpu(value);
-            }
-            Ok(())
-        })
+        typed_transform_into(
+            plan,
+            signal,
+            output,
+            profile,
+            forward_row,
+            forward_row_hermes,
+        )
     }
 
     /// Execute inverse transform into caller-owned storage.
@@ -262,25 +235,14 @@ pub trait GftStorage: CpuStorage {
         output: &mut Array1<Self>,
         profile: PrecisionProfile,
     ) -> GftResult<()> {
-        profile.ensure_matches(Self::PROFILE, || GftError::PrecisionMismatch)?;
-        if spectrum.size() != plan.n || output.size() != plan.n {
-            return Err(GftError::LengthMismatch);
-        }
-        with_f64_workspaces(plan.n, |input64, output64| {
-            for (slot, value) in input64.iter_mut().zip(spectrum.iter().copied()) {
-                *slot = value.to_cpu();
-            }
-            plan.inverse_f64_slice_into(input64, output64)?;
-            for (slot, value) in output
-                .as_slice_mut()
-                .expect("contiguous")
-                .iter_mut()
-                .zip(output64.iter().copied())
-            {
-                *slot = Self::from_cpu(value);
-            }
-            Ok(())
-        })
+        typed_transform_into(
+            plan,
+            spectrum,
+            output,
+            profile,
+            inverse_row,
+            inverse_row_hermes,
+        )
     }
 }
 
@@ -310,7 +272,36 @@ impl GftStorage for f32 {}
 
 impl GftStorage for F16 {}
 
-fn with_f64_workspaces<R>(n: usize, f: impl FnOnce(&mut [f64], &mut [f64]) -> R) -> R {
+fn typed_transform_into<T: CpuStorage>(
+    plan: &GftPlan,
+    input: &Array1<T>,
+    output: &mut Array1<T>,
+    profile: PrecisionProfile,
+    row_scalar: impl Fn(&[f64], &[f64], usize, usize) -> f64,
+    row_hermes: impl Fn(&[f64], &[f64], usize, usize) -> f64 + Sync,
+) -> GftResult<()> {
+    profile.ensure_matches(T::PROFILE, || GftError::PrecisionMismatch)?;
+    if input.size() != plan.n || output.size() != plan.n {
+        return Err(GftError::LengthMismatch);
+    }
+    with_workspaces(plan.n, |input64, output64| {
+        for (slot, value) in input64.iter_mut().zip(input.iter().copied()) {
+            *slot = value.to_cpu();
+        }
+        plan.transform_slice_into(input64, output64, row_scalar, row_hermes)?;
+        for (slot, value) in output
+            .as_slice_mut()
+            .expect("contiguous")
+            .iter_mut()
+            .zip(output64.iter().copied())
+        {
+            *slot = T::from_cpu(value);
+        }
+        Ok(())
+    })
+}
+
+fn with_workspaces<R>(n: usize, f: impl FnOnce(&mut [f64], &mut [f64]) -> R) -> R {
     TYPED_INPUT64_SCRATCH.with(|in_pool| {
         in_pool.with_scratch(n, |input64| {
             TYPED_OUTPUT64_SCRATCH
@@ -545,7 +536,7 @@ mod tests {
             .collect::<Vec<_>>();
         let mut actual = vec![0.0; n];
 
-        plan.forward_f64_slice_into(&signal, &mut actual)
+        plan.transform_slice_into(&signal, &mut actual, forward_row, forward_row_hermes)
             .expect("forward");
 
         for (row, value) in actual.iter().enumerate() {
@@ -578,7 +569,7 @@ mod tests {
             .collect::<Vec<_>>();
         let mut actual = vec![0.0; n];
 
-        plan.inverse_f64_slice_into(&spectrum, &mut actual)
+        plan.transform_slice_into(&spectrum, &mut actual, inverse_row, inverse_row_hermes)
             .expect("inverse");
 
         for (row, value) in actual.iter().enumerate() {
