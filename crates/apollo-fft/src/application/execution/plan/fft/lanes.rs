@@ -34,6 +34,20 @@ pub(crate) trait Direction: Copy + Send + Sync + 'static {
     const NORMALIZE: bool;
 }
 
+/// Whether the shared pool can run submitted tasks concurrently.
+///
+/// The execution policies decide on workload size alone — moirai's
+/// `ExecutionPolicy` has no width input — so a pool confined to one worker
+/// (a cpuset or affinity restriction, a single-core host) still receives
+/// every submission the size gates select, and pays the dispatch and wake
+/// cost of the parallel path for no concurrency. The lane drivers consult
+/// the pool width themselves and run the identical closure serially at
+/// width one. Scheduling only: the arithmetic is the same closure over the
+/// same chunks, so results are bitwise identical either way.
+fn pool_can_parallelize() -> bool {
+    moirai::global().worker_count() > 1
+}
+
 /// The unnormalized forward transform.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Forward;
@@ -218,6 +232,20 @@ pub(super) fn grouped<T: Send>(
     let group_len = required.div_ceil(lane_len) * lane_len;
     let prefix_len = active.len() / group_len * group_len;
     let (prefix, remainder) = active.split_at_mut(prefix_len);
+    if !pool_can_parallelize() {
+        for (group, scratch) in prefix
+            .chunks_mut(group_len)
+            .zip(companion[..prefix_len].chunks_mut(group_len))
+        {
+            for lane in group.chunks_exact_mut(lane_len) {
+                run(lane, scratch);
+            }
+        }
+        for lane in remainder.chunks_exact_mut(lane_len) {
+            run(lane, &mut companion[..required]);
+        }
+        return;
+    }
     moirai::for_each_chunk_pair_mut_enumerated_with::<
         moirai::AdaptiveWithThreshold<PARALLEL_THRESHOLD>,
         _,
@@ -279,6 +307,22 @@ pub(super) fn execute_from<F, D: Direction>(
     let prefix_len = target.len() / group_len * group_len;
     let (prefix, remainder) = target.split_at_mut(prefix_len);
     let (source_prefix, source_remainder) = source.split_at_mut(prefix_len);
+    if !pool_can_parallelize() {
+        for (group, staged) in prefix
+            .chunks_mut(group_len)
+            .zip(source_prefix.chunks_mut(group_len))
+        {
+            group.copy_from_slice(staged);
+            for lane in group.chunks_exact_mut(lane_len) {
+                transform::<F, D>(state, lane, staged);
+            }
+        }
+        remainder.copy_from_slice(source_remainder);
+        for lane in remainder.chunks_exact_mut(lane_len) {
+            transform::<F, D>(state, lane, &mut source[..required]);
+        }
+        return;
+    }
     moirai::for_each_chunk_pair_mut_enumerated_with::<
         moirai::AdaptiveWithThreshold<PARALLEL_THRESHOLD>,
         _,
@@ -310,6 +354,12 @@ pub(super) fn each<T: Send + 'static>(
     lane: impl Fn(usize, &mut [T]) + Send + Sync,
 ) {
     assert!(lane_len > 0 && data.len().is_multiple_of(lane_len));
+    if !pool_can_parallelize() {
+        for (index, one) in data.chunks_exact_mut(lane_len).enumerate() {
+            lane(index, one);
+        }
+        return;
+    }
     moirai::for_each_unit_task_mut_with::<LaneTasks<T>, _, _, _, _>(
         data,
         lane_len,
@@ -379,6 +429,16 @@ pub(super) fn units<A: Send>(
     unit_bytes: usize,
     task: impl Fn(usize, &mut [A]) + Send + Sync,
 ) {
+    if !pool_can_parallelize() {
+        // Per-unit calls instead of one call per scheduled group: a caller
+        // acquires per-group workspace once per call rather than once per
+        // group, which is still far cheaper than a pool submission that
+        // cannot run concurrently.
+        for (first_unit, unit) in output.chunks_exact_mut(unit_len).enumerate() {
+            task(first_unit, unit);
+        }
+        return;
+    }
     moirai::for_each_unit_task_mut_with::<moirai::WorkBytes<PARALLEL_BYTES>, _, _, _, _>(
         output,
         unit_len,
