@@ -324,3 +324,51 @@ where
         }
     }
 }
+
+/// Test seam for the bit-parity probe: the flat branch of
+/// [`composite_core_with_radices`] with the kernel body run on hermes'
+/// portable scalar backend instead of the runtime-dispatched widest
+/// backend, so composite sizes get the same scalar-vs-SIMD divergence
+/// measurement the Stockham probe gives power-of-two sizes. Only the
+/// flat branch has a backend to force — the multi-block path's stages
+/// run the scalar adaptive code on every path — so callers route
+/// `n > FUSE_THRESHOLD` to the ordinary core. The `SimdKernel` bound is
+/// stated here, where the scalar backend is named, rather than threaded
+/// through the production core; the probe instantiates it for f32/f64.
+#[cfg(test)]
+pub(super) fn composite_flat_forced_scalar<F, const INVERSE: bool>(
+    data: &mut [Complex<F>],
+    radices: &[usize],
+    tables: &CompositeTables<Complex<F>>,
+    pointwise_spectrum: Option<&[Complex<F>]>,
+) where
+    F: CompositeCache + ShortWinogradScalar,
+    hermes_simd::Scalar: SimdKernel<F>,
+{
+    let n = data.len();
+    debug_assert!(n <= FUSE_THRESHOLD);
+    let n_stages = radices.len();
+    debug_assert!(n_stages <= MAX_FUSE_DEPTH);
+    let mut twiddle_slices: [&[Complex<F>]; MAX_FUSE_DEPTH] = [&[]; MAX_FUSE_DEPTH];
+    let mut stage_prev_len = 1usize;
+    for i in 0..n_stages {
+        let radix = radices[i];
+        let offset = tables.offsets[i];
+        let len = (radix - 1) * stage_prev_len;
+        twiddle_slices[i] = &tables.twiddles[offset..offset + len];
+        stage_prev_len *= radix;
+    }
+    F::with_scratch(n, |scratch| {
+        let kernel = FlatStockham::<F, INVERSE> {
+            data,
+            scratch,
+            radices,
+            twiddles: &twiddle_slices[..n_stages],
+            pointwise_spectrum,
+        };
+        // SAFETY: the portable scalar backend is executable on every
+        // host; this mirrors hermes' own `dispatch_scalar`.
+        let simd = unsafe { Simd::assume_supported() };
+        kernel.call::<hermes_simd::Scalar>(simd);
+    });
+}
