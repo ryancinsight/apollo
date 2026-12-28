@@ -7,7 +7,7 @@
 
 use crate::domain::contracts::error::{StftError, StftResult};
 use leto::Array1;
-use std::f64::consts::PI;
+use leto_ops::application::signal;
 
 /// A named window family.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -49,26 +49,19 @@ impl Window {
         // Each window is evaluated at the nearer end, so `w[i]` and
         // `w[N - 1 - i]` are the same value, not two roundings of it.
         Ok(Array1::from_shape_fn([n], |[i]| {
-            let x = i.min(n - 1 - i) as f64 / span;
+            let edge = i.min(n - 1 - i);
+            let x = edge as f64 / span;
             match self {
-                Self::Hann => 0.5 - 0.5 * (2.0 * PI * x).cos(),
-                Self::Hamming => 0.54 - 0.46 * (2.0 * PI * x).cos(),
-                Self::Blackman => 0.42 - 0.5 * (2.0 * PI * x).cos() + 0.08 * (4.0 * PI * x).cos(),
-                Self::Tukey { alpha } => tukey(alpha, x),
+                Self::Hann => signal::hann(x),
+                Self::Hamming => signal::hamming(x),
+                Self::Blackman => signal::blackman(x),
+                // Leto 0.56 can underflow alpha/2 or overflow 2π/alpha.
+                // At these widths only the endpoint is inside the taper
+                // for any addressable frame. Preserve its exact zero.
+                Self::Tukey { alpha } if edge == 0 && alpha > 0.0 => 0.0,
+                Self::Tukey { alpha } => signal::tukey(x, alpha),
             }
         }))
-    }
-}
-
-/// The Tukey window at phase `x`, symmetric about `x = 1/2`.
-fn tukey(alpha: f64, x: f64) -> f64 {
-    // `2 edge >= alpha` rather than `edge >= alpha / 2`: a subnormal
-    // `alpha` halves to zero and would read the taper as flat.
-    let edge = x.min(1.0 - x);
-    if alpha == 0.0 || 2.0 * edge >= alpha {
-        1.0
-    } else {
-        0.5 * (1.0 + (PI * (2.0 * edge / alpha - 1.0)).cos())
     }
 }
 

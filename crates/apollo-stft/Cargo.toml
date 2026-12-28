@@ -27,6 +27,7 @@ apollo-fft = { version = "0.34.0", path = "../apollo-fft" }
 apollo-leto-interop = { version = "0.24.0", path = "../apollo-leto-interop" }
 hermes-simd = { workspace = true }
 leto = { workspace = true }
+leto-ops = { workspace = true }
 eunomia = { workspace = true, features = ["serde"] }
 mnemosyne = { workspace = true }
 moirai = { workspace = true }
