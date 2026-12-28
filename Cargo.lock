@@ -482,6 +482,7 @@ dependencies = [
  "hephaestus-wgpu",
  "hermes-simd",
  "leto",
+ "leto-ops",
  "mnemosyne-memory",
  "moirai-runtime",
  "proptest",
