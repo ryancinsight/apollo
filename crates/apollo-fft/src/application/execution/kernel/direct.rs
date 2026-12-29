@@ -151,7 +151,7 @@ fn accumulated_dft<A: FloatElement, const INVERSE: bool>(
             // addition cannot overflow for any slice length.
             let mut phase = 0;
             for &term in widened {
-                sum += correctly_rounded_product(term, twiddles[phase]);
+                sum += term.mul_correctly_rounded(twiddles[phase]);
                 phase += bin;
                 if phase >= n {
                     phase -= n;
@@ -164,26 +164,6 @@ fn accumulated_dft<A: FloatElement, const INVERSE: bool>(
             }
         })
         .collect()
-}
-
-/// The complex product with each component rounded once from its exact value:
-/// `re = ⟦ac − bd⟧`, `im = ⟦ad + bc⟧`.
-///
-/// This is Eunomia's `Complex::mul_correctly_rounded`, the product its `*`
-/// operator computed through 0.13.3, evaluated through the same provider
-/// kernels. Since 0.13.4 `*` rounds each real product first and loses the
-/// residual when a component's two products nearly cancel. The method itself
-/// is bounded on `Neg`, which `FloatElement::Accumulator` does not name, so
-/// the two components call `RealElement::fused_product_difference` and
-/// `fused_product_sum` directly. The `−0` addend is the identity of IEEE 754
-/// addition, so an exact zero component keeps the sign the product gives it.
-fn correctly_rounded_product<A: FloatElement>(left: Complex<A>, right: Complex<A>) -> Complex<A> {
-    let negative_zero = A::from_f64(-0.0);
-    let factors = [left.re, left.im];
-    Complex::new(
-        A::fused_product_difference(factors, [right.re, right.im], negative_zero),
-        A::fused_product_sum(factors, [right.im, right.re], negative_zero),
-    )
 }
 
 /// The root of unity `exp(∓2π i · phase / n)`, generated in `f64` from its two

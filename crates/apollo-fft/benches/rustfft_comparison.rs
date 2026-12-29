@@ -194,8 +194,14 @@ fn bench_size(
     let mut planner32 = FftPlanner::<f32>::new();
     let rust64 = planner64.plan_fft_forward(len);
     let rust32 = planner32.plan_fft_forward(len);
-    let mut rust_scratch64 = LaneBuffer::zeros(rust64.get_inplace_scratch_len(), LANE_SCRATCH);
-    let mut rust_scratch32 = LaneBuffer::zeros(rust32.get_inplace_scratch_len(), LANE_SCRATCH);
+    let mut rust_scratch64 = LaneBuffer::from_slice(
+        &vec![RustComplex::new(0.0, 0.0); rust64.get_inplace_scratch_len()],
+        LANE_SCRATCH,
+    );
+    let mut rust_scratch32 = LaneBuffer::from_slice(
+        &vec![RustComplex::new(0.0, 0.0); rust32.get_inplace_scratch_len()],
+        LANE_SCRATCH,
+    );
 
     // Paired per precision: sequential per-engine windows alias with
     // package-turbo oscillation (#639), so each pair shares one window

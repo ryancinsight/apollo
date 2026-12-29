@@ -2,7 +2,7 @@ use std::cell::Cell;
 use std::mem::align_of;
 use std::num::NonZeroU8;
 
-use bytemuck::Zeroable;
+use eunomia::Zeroable;
 
 use super::LaneBuffer;
 

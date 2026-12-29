@@ -10,7 +10,7 @@ description = "Deterministic-lane heap allocation for Apollo measurement"
 publish = false
 
 [dependencies]
-bytemuck = "1.25.2"
+eunomia = { workspace = true }
 
 [lints]
 workspace = true
