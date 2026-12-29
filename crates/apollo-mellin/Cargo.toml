@@ -1,6 +1,6 @@
 [package]
 name = "apollo-mellin"
-version = "0.17.1"
+version = "0.18.0"
 rust-version.workspace = true
 edition = "2021"
 license = "MIT"
@@ -23,8 +23,8 @@ mnemosyne-memory = []
 aequitas = { workspace = true, features = ["serde"] }
 hephaestus-core = { workspace = true, optional = true }
 hephaestus-wgpu = { workspace = true, optional = true }
-apollo-fft = { version = "0.34.0", path = "../apollo-fft" }
-apollo-leto-interop = { version = "0.24.0", path = "../apollo-leto-interop" }
+apollo-fft = { version = "0.35.0", path = "../apollo-fft" }
+apollo-leto-interop = { version = "0.25.0", path = "../apollo-leto-interop" }
 hermes-simd = { workspace = true }
 leto = { workspace = true }
 eunomia = { workspace = true }
