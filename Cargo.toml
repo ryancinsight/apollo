@@ -81,7 +81,7 @@ inherits = "release"
 
 
 [workspace.package]
-version = "0.18.2"
+version = "0.19.0"
 edition = "2021"
 rust-version = "1.95"
 license = "MIT"
@@ -89,16 +89,16 @@ authors = ["Ryan Clanton PhD <ryanclanton@outlook.com>"]
 repository = "https://github.com/ryancinsight/apollo"
 
 [workspace.dependencies]
-aequitas = { version = "0.12.0", default-features = false }
-gaia-cartesian = "0.5.0"
-apollo-dctdst-core = { version = "0.18.1", path = "crates/apollo-dctdst-core" }
+aequitas = { version = "0.14.4", default-features = false }
+gaia-cartesian = "0.7.0"
+apollo-dctdst-core = { version = "0.19.0", path = "crates/apollo-dctdst-core" }
 anyhow = "1.0.105"
 csv = "1.4.0"
 # The lock selects the published Eunomia scalar provider at its newest release.
 # Leto 0.55 requires 0.13.6. Since 0.13.4 the complex `*` rounds each real
 # product, as rustfft and FFTW do; the direct-DFT oracle keeps the correctly
 # rounded product it had through 0.13.3.
-eunomia = { version = "0.13.18", default-features = false, features = ["std"] }
+eunomia = { version = "0.14.1", default-features = false, features = ["std"] }
 # Memory 0.11 admits this workspace's Eunomia 0.13 scalar in its scratch pools.
 # Hermes 0.12 and Memory 0.11 resolve from crates.io, the source Leto 0.55
 # uses, so Apollo and Leto share one Hermes and one Memory type identity.
@@ -106,14 +106,14 @@ eunomia = { version = "0.13.18", default-features = false, features = ["std"] }
 # 0.12.1, the newest Moirai, both require 0.11, so moving Apollo alone would
 # put two Memory copies in the graph. The graph carries one Memory 0.11
 # alongside Leto Ops 0.56 and Hephaestus WGPU 0.37.
-mnemosyne = { package = "mnemosyne-memory", version = "0.11.0", features = ["eunomia"] }
+mnemosyne = { package = "mnemosyne-memory", version = "0.16.0", features = ["eunomia"] }
 melinoe = { version = "0.10.2", default-features = false, features = ["alloc"] }
-hermes-simd = { version = "0.12.0" }
-leto = { version = "0.55.0" }
-leto-ops = { version = "0.56.0" }
-hephaestus-wgpu = { version = "0.37.0" }
-hephaestus-core = { version = "0.39.0" }
-hephaestus-cuda = { version = "0.37.0" }
+hermes-simd = { version = "0.13.0" }
+leto = { version = "0.58.0" }
+leto-ops = { version = "0.63.0" }
+hephaestus-wgpu = { version = "0.51.0" }
+hephaestus-core = { version = "0.53.0" }
+hephaestus-cuda = { version = "0.51.0" }
 proc-macro2 = "1.0.107"
 once_cell = "1.21.4"
 parking_lot = "0.13.0"

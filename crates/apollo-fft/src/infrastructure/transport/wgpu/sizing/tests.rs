@@ -46,6 +46,8 @@ fn limits(max_buffer_size: u64) -> DeviceLimits {
         max_compute_workgroup_storage_size: FUSED_WORKGROUP_STORAGE_BYTES,
         max_storage_buffers_per_shader_stage: Some(8),
         max_buffers_and_acceleration_structures_per_shader_stage: Some(8),
+        max_storage_buffer_binding_size: None,
+        max_uniform_buffer_binding_size: None,
         max_immediate_size: 0,
     }
 }
