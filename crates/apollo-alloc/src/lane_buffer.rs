@@ -1,7 +1,7 @@
 use std::marker::PhantomData;
 use std::ptr::NonNull;
 
-use bytemuck::Zeroable;
+use eunomia::Zeroable;
 
 use crate::allocation::Allocation;
 

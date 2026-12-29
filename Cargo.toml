@@ -81,7 +81,7 @@ inherits = "release"
 
 
 [workspace.package]
-version = "0.18.1"
+version = "0.18.2"
 edition = "2021"
 rust-version = "1.95"
 license = "MIT"
@@ -98,7 +98,7 @@ csv = "1.4.0"
 # Leto 0.55 requires 0.13.6. Since 0.13.4 the complex `*` rounds each real
 # product, as rustfft and FFTW do; the direct-DFT oracle keeps the correctly
 # rounded product it had through 0.13.3.
-eunomia = { version = "0.13.9", default-features = false, features = ["std"] }
+eunomia = { version = "0.13.18", default-features = false, features = ["std"] }
 # Memory 0.11 admits this workspace's Eunomia 0.13 scalar in its scratch pools.
 # Hermes 0.12 and Memory 0.11 resolve from crates.io, the source Leto 0.55
 # uses, so Apollo and Leto share one Hermes and one Memory type identity.
