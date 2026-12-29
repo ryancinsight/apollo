@@ -317,67 +317,30 @@ fn normalized_error_does_not_grow_across_the_convolution_ladder() {
 // Compensated reference, for the sizes with no exact oracle.
 // ---------------------------------------------------------------------------
 
-/// Knuth's two-sum: exact for any inputs, with no ordering assumption.
-fn two_sum(a: f64, b: f64) -> (f64, f64) {
-    let s = a + b;
-    let bb = s - a;
-    (s, (a - (s - bb)) + (b - bb))
-}
+use eunomia::eft::{two_prod, DoubleWord};
 
-/// Dekker's two-product, expressed with a fused multiply-add so the error term
-/// comes out in one rounding rather than by splitting.
-fn two_prod(a: f64, b: f64) -> (f64, f64) {
-    let p = a * b;
-    (p, a.mul_add(b, -p))
-}
-
-/// Double-double accumulator: the running value is `hi + lo`, with `lo` holding
-/// the rounding residue, giving roughly twice working precision.
-#[derive(Clone, Copy, Default)]
-struct DoubleDouble {
-    hi: f64,
-    lo: f64,
-}
-
-impl DoubleDouble {
-    fn add(&mut self, value: f64) {
-        let (s, e) = two_sum(self.hi, value);
-        self.lo += e;
-        let (hi, lo) = two_sum(s, self.lo);
-        self.hi = hi;
-        self.lo = lo;
-    }
-
-    /// Accumulates `a * b` without first rounding the product away.
-    fn add_product(&mut self, a: f64, b: f64) {
-        let (p, e) = two_prod(a, b);
-        self.add(p);
-        self.add(e);
-    }
-
-    fn value(self) -> f64 {
-        self.hi + self.lo
-    }
-}
-
-/// Direct DFT accumulated in double-double arithmetic.
+/// Direct DFT accumulated in double-double arithmetic via `eunomia::eft`.
 ///
 /// The index product is reduced modulo `n` before scaling, so the angle is
 /// formed from a small integer and `sin_cos` receives an argument free of
 /// cancellation. `sin_cos`'s own half-ulp is the reference's error floor.
 fn compensated_dft(input: &[Complex64]) -> Vec<Complex64> {
     let n = input.len();
+    let add_product = |acc: &mut DoubleWord, a: f64, b: f64| {
+        let (p, e) = two_prod(a, b);
+        *acc = acc.add_f64(p).add_f64(e);
+    };
     (0..n)
         .map(|k| {
-            let (mut re, mut im) = (DoubleDouble::default(), DoubleDouble::default());
+            let (mut re, mut im) = (DoubleWord::default(), DoubleWord::default());
             for (t, v) in input.iter().enumerate() {
                 let (sin, cos) = (-TAU * ((k * t) % n) as f64 / n as f64).sin_cos();
-                re.add_product(v.re, cos);
-                re.add_product(-v.im, sin);
-                im.add_product(v.re, sin);
-                im.add_product(v.im, cos);
+                add_product(&mut re, v.re, cos);
+                add_product(&mut re, -v.im, sin);
+                add_product(&mut im, v.re, sin);
+                add_product(&mut im, v.im, cos);
             }
-            Complex64::new(re.value(), im.value())
+            Complex64::new(re.to_f64(), im.to_f64())
         })
         .collect()
 }
