@@ -2,6 +2,21 @@
 
 ## [Unreleased]
 
+## [apollo-fft 0.35.1] - 2026-12-30
+
+### Changed
+
+- [patch] Bumped `eunomia` to `0.14.3` and migrated test `assert_close` helpers
+  onto `eunomia::assert_close!` / `eunomia::assert_slice_close!`
+  (`ryancinsight/eunomia#326`).
+
+## [apollo-dctdst-core 0.19.1] - 2026-12-30
+
+### Changed
+
+- [patch] Bumped `eunomia` to `0.14.3` and migrated test `assert_close` helpers
+  onto `eunomia::assert_close!` (`ryancinsight/eunomia#326`).
+
 ## [0.34.0] - 2026-12-21
 
 ### Breaking
@@ -338,7 +353,7 @@ Change-class tags: [patch] backward-compatible fix, [minor] additive non-breakin
 - All owned elements, including zero-sized elements, are dropped; backing
   storage is released even when an element destructor unwinds.
 
-## [Unreleased]
+## [0.28.2-pre] - 2026-10-14
 
 ### Breaking
 
