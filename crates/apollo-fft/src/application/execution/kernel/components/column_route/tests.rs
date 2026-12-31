@@ -92,17 +92,11 @@ fn assert_close<F: RouteScalar>(got: &[Complex<F>], expected: &[Complex64], boun
 where
     Complex<F>: eunomia::layout::Pod,
 {
-    for (index, (g, e)) in got.iter().zip(expected).enumerate() {
+    assert_eq!(got.len(), expected.len(), "{what}: length mismatch");
+    for (g, e) in got.iter().zip(expected) {
         let g = widen(g);
         let error = ((g.re - e.re).powi(2) + (g.im - e.im).powi(2)).sqrt();
-        assert!(
-            error <= bound,
-            "{what}: output {index} is ({}, {}) against ({}, {}), error {error:e} over the bound {bound:e}",
-            g.re,
-            g.im,
-            e.re,
-            e.im
-        );
+        eunomia::assert_close!(what, error, 0.0, eunomia::Tol::abs(bound));
     }
 }
 

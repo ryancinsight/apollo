@@ -1,6 +1,6 @@
 [package]
 name = "apollo-dctdst-core"
-version.workspace = true
+version = "0.19.1"
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
@@ -10,7 +10,7 @@ description = "Direct scalar DCT-III kernels"
 readme = "README.md"
 
 [dependencies]
-eunomia = { version = "0.14.1", default-features = false, features = ["std"] }
+eunomia = { version = "0.14.3", default-features = false, features = ["std"] }
 
 [lints]
 workspace = true

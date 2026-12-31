@@ -299,19 +299,6 @@ mod tests {
         (2.0 * n as f64 + 12.0) * f64::EPSILON * n as f64
     }
 
-    fn assert_close(got: &[Complex64], want: &[Complex64], tol: f64) {
-        for (index, (g, w)) in got.iter().zip(want).enumerate() {
-            assert!(
-                (g.re - w.re).abs() <= tol && (g.im - w.im).abs() <= tol,
-                "sample {index}: lanes ({}, {}) oracle ({}, {}) (tolerance {tol:e})",
-                g.re,
-                g.im,
-                w.re,
-                w.im
-            );
-        }
-    }
-
     #[test]
     fn leaves_match_the_naive_dft_in_both_directions() {
         for direction in [-1.0, 1.0] {
@@ -329,7 +316,7 @@ mod tests {
                     fixed_len64_lanes(&mut got, &table)
                 };
                 assert!(ran, "four-lane f64 backend absent on this host");
-                assert_close(&got, &want, tolerance(n));
+                eunomia::assert_slice_close!(&got, &want, eunomia::Tol::abs(tolerance(n)));
             }
         }
     }

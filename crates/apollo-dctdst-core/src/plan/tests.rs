@@ -115,18 +115,7 @@ fn orthogonality_threshold<T: RealField>() -> T {
     represented_basis_error + dot_product_rounding + comparison_rounding
 }
 
-fn abs<T: RealField>(value: T) -> T {
-    <T as eunomia::NumericElement>::abs(value)
-}
-
-fn assert_close<T: RealField>(actual: T, expected: T, bound: T) {
-    assert!(
-        abs(actual - expected) <= bound,
-        "actual={actual:?}, expected={expected:?}, bound={bound:?}"
-    );
-}
-
-fn analytical_basis<T: RealField>() {
+fn analytical_basis<T: RealField + eunomia::CloseComparable>() {
     let plan = DctIiiPlan::<T, 8>::new(Normalization::Orthonormal).expect("nonzero length");
     for frequency in 0..8 {
         let mut impulse = [T::ZERO; 8];
@@ -135,12 +124,16 @@ fn analytical_basis<T: RealField>() {
         plan.transform(&impulse, &mut output);
         for (position, sample) in output.into_iter().enumerate() {
             let expected = T::from_f64(ORTHONORMAL_DCT_III[position][frequency]);
-            assert_close(sample, expected, coefficient_threshold::<T>());
+            eunomia::assert_close!(
+                sample,
+                expected,
+                eunomia::Tol::abs(coefficient_threshold::<T>().to_f64())
+            );
         }
     }
 }
 
-fn orthonormal_basis_vectors<T: RealField>() {
+fn orthonormal_basis_vectors<T: RealField + eunomia::CloseComparable>() {
     let plan = DctIiiPlan::<T, 8>::new(Normalization::Orthonormal).expect("nonzero length");
     let mut rows = [[T::ZERO; 8]; 8];
     for frequency in 0..8 {
@@ -156,7 +149,11 @@ fn orthonormal_basis_vectors<T: RealField>() {
                 .zip(rows[right].iter().copied())
                 .fold(T::ZERO, |sum, (a, b)| sum + a * b);
             let expected = if left == right { T::ONE } else { T::ZERO };
-            assert_close(product, expected, orthogonality_threshold::<T>());
+            eunomia::assert_close!(
+                product,
+                expected,
+                eunomia::Tol::abs(orthogonality_threshold::<T>().to_f64())
+            );
         }
     }
 }

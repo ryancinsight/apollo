@@ -1,6 +1,6 @@
 [package]
 name = "apollo-fft"
-version = "0.35.0"
+version = "0.35.1"
 rust-version.workspace = true
 edition = "2021"
 license = "MIT"
@@ -17,7 +17,7 @@ apollo-leto-interop = { version = "0.25.0", path = "../apollo-leto-interop" }
 hermes-simd = { workspace = true }
 leto = { workspace = true }
 leto-ops = { workspace = true }
-eunomia = { workspace = true }
+eunomia = { version = "0.14.3", default-features = false, features = ["std"] }
 once_cell.workspace = true
 parking_lot.workspace = true
 moirai = { workspace = true }
