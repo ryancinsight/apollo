@@ -45,17 +45,12 @@ fn tolerance<T: Into<f64>>(epsilon: T) -> f64 {
     14.0 * 4.0 * epsilon.into()
 }
 
-fn assert_close<T: Copy + Into<f64>>(lanes: &[Complex<T>], scalar: &[Complex<T>], tol: f64) {
-    for (index, (got, want)) in lanes.iter().zip(scalar).enumerate() {
-        let dre = (got.re.into() - want.re.into()).abs();
-        let dim = (got.im.into() - want.im.into()).abs();
-        assert!(
-            dre <= tol && dim <= tol,
-            "sample {index}: lanes {:?} scalar {:?} (tolerance {tol:e})",
-            (got.re.into(), got.im.into()),
-            (want.re.into(), want.im.into())
-        );
-    }
+fn assert_close<T: eunomia::CloseComparable>(
+    lanes: &[Complex<T>],
+    scalar: &[Complex<T>],
+    tol: f64,
+) {
+    eunomia::assert_slice_close!(lanes, scalar, eunomia::Tol::abs(tol));
 }
 
 /// `(n, radix)` pairs spanning the vector loop with and without a tail,

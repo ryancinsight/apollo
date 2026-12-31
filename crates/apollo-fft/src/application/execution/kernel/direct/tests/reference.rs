@@ -9,11 +9,11 @@ where
     T: FloatElement,
 {
     assert_eq!(actual.len(), expected.len());
-    for (index, (value, &(re, im))) in actual.iter().zip(expected).enumerate() {
-        let got = (value.re.to_f64(), value.im.to_f64());
-        assert!(
-            (got.0 - re).abs() <= tolerance && (got.1 - im).abs() <= tolerance,
-            "bin {index}: {got:?} differs from ({re}, {im}) by more than {tolerance}"
+    for (value, &(re, im)) in actual.iter().zip(expected) {
+        eunomia::assert_close!(
+            eunomia::Complex64::new(value.re.to_f64(), value.im.to_f64()),
+            eunomia::Complex64::new(re, im),
+            eunomia::Tol::abs(tolerance)
         );
     }
 }
