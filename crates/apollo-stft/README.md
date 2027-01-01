@@ -34,6 +34,10 @@ sum_m x[t] w[t - mH]^2 / sum_m w[t - mH]^2 = x[t]
 
 This gives exact reconstruction in exact arithmetic for covered samples.
 
+Inverse admission requires the smallest weight to exceed
+`f64::EPSILON` times the largest. The shared CPU and GPU check tracks
+both extrema in one pass over the edge ranges with constant storage.
+
 ## Sub-bin Peak Estimation
 
 `estimate_peaks` reads the frequency, amplitude and phase of each tone at a

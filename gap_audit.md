@@ -1,5 +1,13 @@
 # Apollo gap audit
 
+## Inverse STFT admission (#845)
+
+[patch] At b6b59d74 a rejected warm inverse allocated and freed one
+edge vector. Streaming the extrema removes this temporary. The public
+probe checks both sides of the strict floor, the tie and a unit window.
+Its counts cover the calling thread after warmup, excluding owned
+destinations, worker threads and driver allocations.
+
 ## Mandatory adapter admission
 
 [patch] At 94be4b3b, selecting DX12 on macOS with
