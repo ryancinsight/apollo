@@ -367,7 +367,7 @@ fn refill_host_coefficients(
 #[cfg(test)]
 mod tests {
     use super::refill_host_coefficients;
-    use crate::infrastructure::transport::gpu::verification::count_allocations;
+    use crate::verification::allocations::count_allocations;
     use eunomia::Complex32;
     use leto::{Array3, Layout, VecStorage};
 

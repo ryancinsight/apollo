@@ -1,5 +1,17 @@
 # Apollo gap audit
 
+## #860 CPU NUFFT storage [patch]
+
+On 29935367 warm forward, inverse, caller-owned forward and caller-owned
+inverse calls made 3/3/1/1 allocations for a line and 6/6/1/1 for a volume.
+The same worker-local allocator probes now measure 1/1/0/0 for each rank
+on the tested layouts. Returned Vec and Array storage still belongs to the
+caller. These counts exclude other threads and cold pool growth.
+
+The 3D radix regression formerly panicked in integer addition. Validate the
+expanded dimensions before planning in both profiles. GPU transfers and
+public result ownership remain separate Atlas #1050 work.
+
 ## Shape and plan capacity [patch]
 
 On 586082bd, (2^22, 2^21, 2^21) passed Shape3D construction on a

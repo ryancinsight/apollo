@@ -55,10 +55,11 @@ use eunomia::{Complex32, Complex64};
 #[cfg(test)]
 use std::f64::consts::PI;
 
-/// Release this module's two thread-local scratch pools on the calling thread.
+/// Release this module's thread-local scratch pools on the calling thread.
 /// The fifth slice (dimension 1) of APOLLO-MEM-SIBLING-THREAD-SCRATCH.
 pub fn release_dimension_1d_scratch() {
     plan::release_complex_scratch();
+    bucket::release();
     execute::release_direct_weight_lane_scratch();
 }
 
@@ -76,12 +77,6 @@ pub(crate) const DIRECT_PAR_OP_THRESHOLD: usize = 16_384;
 pub(crate) fn array1_from_vec<T>(values: Vec<T>) -> Array1<T> {
     Array1::from_shape_vec([values.len()], values)
         .expect("invariant: vector length matches 1D Leto shape")
-}
-
-pub(crate) fn array1_value<T: Copy>(array: &Array1<T>, index: usize) -> T {
-    *array
-        .get([index])
-        .expect("invariant: validated rank-1 Leto index")
 }
 
 mod bucket;

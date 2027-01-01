@@ -1,10 +1,10 @@
 //! 1D NUFFT plan construction and gridded type-1/type-2 evaluation.
 
-use super::bucket::{sort_points_1d, sort_positions_1d};
-use super::{array1_from_vec, array1_value, write_typed_output, NufftComplexStorage};
+use super::bucket::{with_sorted, POINTS, POSITIONS};
+use super::{array1_from_vec, write_typed_output, NufftComplexStorage};
 use crate::domain::metadata::base_view::{metre_displacements, metre_values};
 use crate::domain::metadata::grid::UniformDomain1D;
-use crate::infrastructure::kernel::kaiser_bessel::{fft_signed_index, i0, kb_kernel, kb_kernel_ft};
+use crate::infrastructure::kernel::kaiser_bessel::{fft_signed_index, i0, kb_kernel};
 use aequitas::systems::si::quantities::Length;
 use apollo_fft::{ApolloError, ApolloResult, CpuStorage, FftPlan1D, PrecisionProfile, Shape1D};
 use eunomia::Complex64;
@@ -33,7 +33,7 @@ pub struct NufftPlan1D {
     beta: f64,
     i0_beta: f64,
     domain: UniformDomain1D,
-    deconv: Array1<f64>,
+    deconv: leto::Array<f64, leto::MnemosyneStorage<f64>, 1>,
     fft_plan: FftPlan1D<f64>,
 }
 
@@ -50,21 +50,26 @@ impl std::fmt::Debug for NufftPlan1D {
 
 impl NufftPlan1D {
     /// Create a reusable 1D NUFFT plan.
+    ///
+    /// # Panics
+    /// If either parameter is below two or the workspace cannot be represented.
     #[must_use]
     pub fn new(domain: UniformDomain1D, sigma: usize, kernel_width: usize) -> Self {
-        assert!(sigma >= 2, "sigma must be >= 2");
-        assert!(kernel_width >= 2, "kernel_width must be >= 2");
-
-        let m = sigma * domain.n;
-        let beta = PI * (1.0 - 1.0 / (2.0 * sigma as f64)) * (2 * kernel_width) as f64;
+        let diameter = super::super::workspace::diameter(sigma, kernel_width);
+        let m = sigma
+            .checked_mul(domain.n)
+            .expect("NUFFT oversampled length overflow");
+        super::super::workspace::check_grid(m);
+        let beta = PI * (1.0 - 1.0 / (2.0 * sigma as f64)) * diameter as f64;
         let i0_beta = i0(beta);
 
-        let deconv = Array1::from_shape_fn([domain.n], |[k]| {
-            let k_signed = fft_signed_index(k, domain.n);
-            let xi = k_signed as f64 / m as f64;
-            1.0 / kb_kernel_ft(xi, kernel_width, beta, i0_beta)
-        });
-
+        let deconv = crate::infrastructure::kernel::kaiser_bessel::axis_deconv(
+            domain.n,
+            m,
+            kernel_width,
+            beta,
+            i0_beta,
+        );
         let fft_plan =
             FftPlan1D::<f64>::new(Shape1D::new(m).expect("NUFFT oversampled length must be valid"));
 
@@ -83,9 +88,12 @@ impl NufftPlan1D {
     /// Run type-1 NUFFT, non-uniform samples to uniform Fourier bins.
     #[must_use]
     pub fn type1(&self, positions: &[Length<f64>], values: &[Complex64]) -> Array1<Complex64> {
-        let mut grid = vec![Complex64::new(0.0, 0.0); self.m];
         let mut output = vec![Complex64::new(0.0, 0.0); self.n_out];
-        self.type1_into(positions, values, &mut grid, &mut output);
+        COMPLEX_SCRATCH_POOL.with(|pool| {
+            pool.with_scratch(self.m, |grid| {
+                self.type1_into(positions, values, grid, &mut output)
+            })
+        });
         array1_from_vec(output)
     }
 
@@ -101,25 +109,11 @@ impl NufftPlan1D {
         positions: leto::ArrayView1<'_, f64>,
         values: leto::ArrayView1<'_, Complex64>,
     ) -> ApolloResult<leto::Array<Complex64, leto::MnemosyneStorage<Complex64>, 1>> {
-        let positions = apollo_leto_interop::view_cow(&positions);
-        let values = apollo_leto_interop::view_cow(&values);
-        if positions.len() != values.len() {
-            return Err(ApolloError::ShapeMismatch {
-                expected: positions.len().to_string(),
-                actual: values.len().to_string(),
-            });
-        }
-        let output = self.type1(metre_displacements(positions.as_ref()), values.as_ref());
-        apollo_leto_interop::try_array1_from_slice(
-            output.as_slice().expect("NUFFT output must be contiguous"),
+        self.type1_leto_typed(
+            positions,
+            values,
+            <Complex64 as CpuStorage<Complex64>>::PROFILE,
         )
-        .ok_or_else(|| {
-            ApolloError::validation(
-                "leto_shape",
-                output.size().to_string(),
-                "Mnemosyne-backed 1D array construction",
-            )
-        })
     }
 
     /// Run type-1 NUFFT mapping strictly inside zero-allocation bounding limits.
@@ -142,28 +136,35 @@ impl NufftPlan1D {
         scratch_grid.fill(Complex64::new(0.0, 0.0));
         let w = self.w as i64;
         let w_f = self.w as f64;
-        let sorted_points = sort_points_1d(positions, values, self.domain, self.m, self.w);
-
-        for point in sorted_points {
-            let t = self.m as f64 * point.x / self.domain.length_base();
-            let m0 = t.round() as i64;
-            let d = t - m0 as f64;
-            for p in -w..=w {
-                let weight = kb_kernel(p as f64 - d, w_f, self.beta, self.i0_beta);
-                if weight != 0.0 {
-                    let m_idx = (m0 + p).rem_euclid(self.m as i64) as usize;
-                    scratch_grid[m_idx] += point.value * weight;
+        with_sorted(
+            &POINTS,
+            positions,
+            self.domain,
+            self.m,
+            self.w,
+            |i, x| (x, values[i]),
+            |sorted_points| {
+                for &(x, value, _) in sorted_points {
+                    let t = self.m as f64 * x / self.domain.length_base();
+                    let m0 = t.round() as i64;
+                    let d = t - m0 as f64;
+                    for p in -w..=w {
+                        let weight = kb_kernel(p as f64 - d, w_f, self.beta, self.i0_beta);
+                        if weight != 0.0 {
+                            let m_idx = (m0 + p).rem_euclid(self.m as i64) as usize;
+                            scratch_grid[m_idx] += value * weight;
+                        }
+                    }
                 }
-            }
-        }
-
+            },
+        );
         self.fft_plan.forward_complex_slice_inplace(scratch_grid);
         let spectrum = &*scratch_grid;
 
         for k in 0..self.n_out {
             let k_signed = fft_signed_index(k, self.n_out);
             let m_idx = k_signed.rem_euclid(self.m as i64) as usize;
-            output[k] = spectrum[m_idx] * array1_value(&self.deconv, k);
+            output[k] = spectrum[m_idx] * self.deconv[k];
         }
     }
 
@@ -174,10 +175,14 @@ impl NufftPlan1D {
         fourier_coeffs: &Array1<Complex64>,
         positions: &[Length<f64>],
     ) -> Vec<Complex64> {
-        let mut spread = vec![Complex64::new(0.0, 0.0); self.m];
         let mut output = vec![Complex64::new(0.0, 0.0); positions.len()];
-        let fourier_coeffs = apollo_leto_interop::view_cow(&fourier_coeffs.view());
-        self.type2_into(fourier_coeffs.as_ref(), positions, &mut spread, &mut output);
+        with_line(fourier_coeffs.view(), |fourier_coeffs| {
+            COMPLEX_SCRATCH_POOL.with(|pool| {
+                pool.with_scratch(self.m, |grid| {
+                    self.type2_into(fourier_coeffs, positions, grid, &mut output)
+                })
+            })
+        });
         output
     }
 
@@ -187,29 +192,17 @@ impl NufftPlan1D {
         fourier_coeffs: leto::ArrayView1<'_, Complex64>,
         positions: leto::ArrayView1<'_, f64>,
     ) -> ApolloResult<leto::Array<Complex64, leto::MnemosyneStorage<Complex64>, 1>> {
-        let fourier_coeffs = apollo_leto_interop::view_cow(&fourier_coeffs);
-        let positions = apollo_leto_interop::view_cow(&positions);
-        if fourier_coeffs.len() != self.n_out {
+        if fourier_coeffs.shape()[0] != self.n_out {
             return Err(ApolloError::ShapeMismatch {
                 expected: self.n_out.to_string(),
-                actual: fourier_coeffs.len().to_string(),
+                actual: fourier_coeffs.shape()[0].to_string(),
             });
         }
-        let mut spread = vec![Complex64::new(0.0, 0.0); self.m];
-        let mut output = vec![Complex64::new(0.0, 0.0); positions.len()];
-        self.type2_into(
-            fourier_coeffs.as_ref(),
-            metre_displacements(positions.as_ref()),
-            &mut spread,
-            &mut output,
-        );
-        apollo_leto_interop::try_array1_from_slice(&output).ok_or_else(|| {
-            ApolloError::validation(
-                "leto_shape",
-                output.len().to_string(),
-                "Mnemosyne-backed 1D array construction",
-            )
-        })
+        self.type2_leto_typed(
+            fourier_coeffs,
+            positions,
+            <Complex64 as CpuStorage<Complex64>>::PROFILE,
+        )
     }
 
     /// Run type-2 NUFFT mapping strictly inside zero-allocation bounding limits.
@@ -237,7 +230,7 @@ impl NufftPlan1D {
         for k in 0..self.n_out {
             let k_signed = fft_signed_index(k, self.n_out);
             let m_idx = k_signed.rem_euclid(self.m as i64) as usize;
-            scratch_spread[m_idx] = fourier_coeffs[k] * array1_value(&self.deconv, k);
+            scratch_spread[m_idx] = fourier_coeffs[k] * self.deconv[k];
         }
 
         // The Type-2 sum is unnormalized, so the inverse is too.
@@ -247,23 +240,31 @@ impl NufftPlan1D {
 
         let w = self.w as i64;
         let w_f = self.w as f64;
-        let sorted_points = sort_positions_1d(positions, self.domain, self.m, self.w);
+        with_sorted(
+            &POSITIONS,
+            positions,
+            self.domain,
+            self.m,
+            self.w,
+            |i, x| (i, x),
+            |sorted_points| {
+                for &(original_index, x_mod, _) in sorted_points {
+                    let t = self.m as f64 * x_mod / self.domain.length_base();
+                    let m0 = t.round() as i64;
+                    let d = t - m0 as f64;
 
-        for (original_index, x_mod, _) in sorted_points {
-            let t = self.m as f64 * x_mod / self.domain.length_base();
-            let m0 = t.round() as i64;
-            let d = t - m0 as f64;
-
-            let mut value = Complex64::new(0.0, 0.0);
-            for p in -w..=w {
-                let weight = kb_kernel(p as f64 - d, w_f, self.beta, self.i0_beta);
-                if weight != 0.0 {
-                    let m_idx = (m0 + p).rem_euclid(self.m as i64) as usize;
-                    value += spread[m_idx] * weight;
+                    let mut value = Complex64::new(0.0, 0.0);
+                    for p in -w..=w {
+                        let weight = kb_kernel(p as f64 - d, w_f, self.beta, self.i0_beta);
+                        if weight != 0.0 {
+                            let m_idx = (m0 + p).rem_euclid(self.m as i64) as usize;
+                            value += spread[m_idx] * weight;
+                        }
+                    }
+                    output[original_index] = value;
                 }
-            }
-            output[original_index] = value;
-        }
+            },
+        );
     }
 
     /// Run type-1 NUFFT for `Complex64`, `Complex32`, or mixed `[F16; 2]` storage.
@@ -279,28 +280,17 @@ impl NufftPlan1D {
         output: &mut [T],
         profile: PrecisionProfile,
     ) -> ApolloResult<()> {
-        profile.ensure_matches(T::PROFILE, || {
-            ApolloError::validation(
-                "precision_profile",
-                format!("{profile:?}"),
-                format!(
-                    "storage {:?} with compute {:?}",
-                    T::PROFILE.storage,
-                    T::PROFILE.compute
-                ),
-            )
-        })?;
-        if positions.len() != values.len() {
-            return Err(ApolloError::ShapeMismatch {
-                expected: positions.len().to_string(),
-                actual: values.len().to_string(),
-            });
-        }
+        Self::validate_type1::<T>(profile, positions.len(), values.len())?;
         if scratch_grid.len() != self.m || output.len() != self.n_out {
             return Err(ApolloError::ShapeMismatch {
                 expected: format!("scratch {}, output {}", self.m, self.n_out),
                 actual: format!("scratch {}, output {}", scratch_grid.len(), output.len()),
             });
+        }
+        if let (Some(input), Some(result)) = (T::as_c64_slice(values), T::as_c64_slice_mut(output))
+        {
+            self.type1_into(positions, input, scratch_grid, result);
+            return Ok(());
         }
         COMPLEX_SCRATCH_POOL.with(|pool| {
             pool.with_scratch(values.len(), |values64| {
@@ -323,23 +313,25 @@ impl NufftPlan1D {
         values: leto::ArrayView1<'_, T>,
         profile: PrecisionProfile,
     ) -> ApolloResult<leto::Array<T, leto::MnemosyneStorage<T>, 1>> {
-        let positions = apollo_leto_interop::view_cow(&positions);
-        let values = apollo_leto_interop::view_cow(&values);
-        let mut scratch = vec![Complex64::new(0.0, 0.0); self.m];
-        let mut output = vec![T::from_cpu(Complex64::new(0.0, 0.0)); self.n_out];
-        self.type1_typed_into(
-            metre_displacements(positions.as_ref()),
-            values.as_ref(),
-            &mut scratch,
-            &mut output,
-            profile,
-        )?;
-        apollo_leto_interop::try_array1_from_slice(&output).ok_or_else(|| {
-            ApolloError::validation(
-                "leto_shape",
-                output.len().to_string(),
-                "Mnemosyne-backed 1D array construction",
-            )
+        Self::validate_type1::<T>(profile, positions.shape()[0], values.shape()[0])?;
+        with_line(positions, |positions| {
+            with_line(values, |values| {
+                let mut output = leto::Array::from_mnemosyne_shape_fn([self.n_out], |_| {
+                    T::from_cpu(Complex64::default())
+                });
+                COMPLEX_SCRATCH_POOL.with(|pool| {
+                    pool.with_scratch(self.m, |scratch| {
+                        self.type1_typed_into(
+                            metre_displacements(positions),
+                            values,
+                            scratch,
+                            output.as_slice_mut().expect("fresh contiguous output"),
+                            profile,
+                        )
+                    })
+                })?;
+                Ok(output)
+            })
         })
     }
 
@@ -352,35 +344,18 @@ impl NufftPlan1D {
         output: &mut [T],
         profile: PrecisionProfile,
     ) -> ApolloResult<()> {
-        profile.ensure_matches(T::PROFILE, || {
-            ApolloError::validation(
-                "precision_profile",
-                format!("{profile:?}"),
-                format!(
-                    "storage {:?} with compute {:?}",
-                    T::PROFILE.storage,
-                    T::PROFILE.compute
-                ),
-            )
-        })?;
-        if fourier_coeffs.len() != self.n_out
-            || scratch_spread.len() != self.m
-            || output.len() != positions.len()
+        self.validate_type2::<T>(
+            profile,
+            fourier_coeffs.len(),
+            positions.len(),
+            scratch_spread.len(),
+            output.len(),
+        )?;
+        if let (Some(input), Some(result)) =
+            (T::as_c64_slice(fourier_coeffs), T::as_c64_slice_mut(output))
         {
-            return Err(ApolloError::ShapeMismatch {
-                expected: format!(
-                    "coefficients {}, scratch {}, output {}",
-                    self.n_out,
-                    self.m,
-                    positions.len()
-                ),
-                actual: format!(
-                    "coefficients {}, scratch {}, output {}",
-                    fourier_coeffs.len(),
-                    scratch_spread.len(),
-                    output.len()
-                ),
-            });
+            self.type2_into(input, positions, scratch_spread, result);
+            return Ok(());
         }
         COMPLEX_SCRATCH_POOL.with(|pool| {
             pool.with_scratch(fourier_coeffs.len(), |coeffs64| {
@@ -403,23 +378,101 @@ impl NufftPlan1D {
         positions: leto::ArrayView1<'_, f64>,
         profile: PrecisionProfile,
     ) -> ApolloResult<leto::Array<T, leto::MnemosyneStorage<T>, 1>> {
-        let fourier_coeffs = apollo_leto_interop::view_cow(&fourier_coeffs);
-        let positions = apollo_leto_interop::view_cow(&positions);
-        let mut scratch = vec![Complex64::new(0.0, 0.0); self.m];
-        let mut output = vec![T::from_cpu(Complex64::new(0.0, 0.0)); positions.len()];
-        self.type2_typed_into(
-            fourier_coeffs.as_ref(),
-            metre_displacements(positions.as_ref()),
-            &mut scratch,
-            &mut output,
+        self.validate_type2::<T>(
             profile,
+            fourier_coeffs.shape()[0],
+            positions.shape()[0],
+            self.m,
+            positions.shape()[0],
         )?;
-        apollo_leto_interop::try_array1_from_slice(&output).ok_or_else(|| {
-            ApolloError::validation(
-                "leto_shape",
-                output.len().to_string(),
-                "Mnemosyne-backed 1D array construction",
-            )
+        with_line(fourier_coeffs, |fourier_coeffs| {
+            with_line(positions, |positions| {
+                let mut output = leto::Array::from_mnemosyne_shape_fn([positions.len()], |_| {
+                    T::from_cpu(Complex64::default())
+                });
+                COMPLEX_SCRATCH_POOL.with(|pool| {
+                    pool.with_scratch(self.m, |scratch| {
+                        self.type2_typed_into(
+                            fourier_coeffs,
+                            metre_displacements(positions),
+                            scratch,
+                            output.as_slice_mut().expect("fresh contiguous output"),
+                            profile,
+                        )
+                    })
+                })?;
+                Ok(output)
+            })
         })
     }
+    fn validate_type1<T: NufftComplexStorage>(
+        profile: PrecisionProfile,
+        positions: usize,
+        values: usize,
+    ) -> ApolloResult<()> {
+        profile.ensure_matches(T::PROFILE, || {
+            ApolloError::validation(
+                "precision_profile",
+                format!("{profile:?}"),
+                format!(
+                    "storage {:?} with compute {:?}",
+                    T::PROFILE.storage,
+                    T::PROFILE.compute
+                ),
+            )
+        })?;
+        if positions != values {
+            return Err(ApolloError::ShapeMismatch {
+                expected: positions.to_string(),
+                actual: values.to_string(),
+            });
+        }
+        Ok(())
+    }
+    fn validate_type2<T: NufftComplexStorage>(
+        &self,
+        profile: PrecisionProfile,
+        fourier_coeffs: usize,
+        positions: usize,
+        scratch_spread: usize,
+        output: usize,
+    ) -> ApolloResult<()> {
+        profile.ensure_matches(T::PROFILE, || {
+            ApolloError::validation(
+                "precision_profile",
+                format!("{profile:?}"),
+                format!(
+                    "storage {:?} with compute {:?}",
+                    T::PROFILE.storage,
+                    T::PROFILE.compute
+                ),
+            )
+        })?;
+        if fourier_coeffs != self.n_out || scratch_spread != self.m || output != positions {
+            return Err(ApolloError::ShapeMismatch {
+                expected: format!(
+                    "coefficients {}, scratch {}, output {}",
+                    self.n_out, self.m, positions
+                ),
+                actual: format!(
+                    "coefficients {}, scratch {}, output {}",
+                    fourier_coeffs, scratch_spread, output
+                ),
+            });
+        }
+        Ok(())
+    }
+}
+
+/// Keep strided materialization scoped to the kernel, using Leto's Mnemosyne
+/// storage in logical order. Contiguous views need no intermediate ownership.
+#[inline]
+fn with_line<T: Copy, R>(view: leto::ArrayView1<'_, T>, run: impl FnOnce(&[T]) -> R) -> R {
+    if let Some(slice) = view.as_slice() {
+        return run(slice);
+    }
+    let line = leto::Array::from_mnemosyne_shape_fn([view.shape()[0]], |index| {
+        *view.get(index).expect("valid logical index")
+    });
+    run(line.as_slice().expect("packed line"))
 }

@@ -334,12 +334,13 @@ dependencies = [
 
 [[package]]
 name = "apollo-nufft"
-version = "0.16.1"
+version = "0.16.2"
 dependencies = [
  "aequitas",
  "apollo-bench",
  "apollo-fft",
  "apollo-leto-interop",
+ "bytemuck",
  "eunomia",
  "gaia-cartesian",
  "hephaestus-core",
@@ -835,6 +836,7 @@ version = "0.14.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "4450ce466b9c619c3fed31a250e873599da48ab9f2f5b6cafa700afd42a2dc4f"
 dependencies = [
+ "bytemuck",
  "eunomia-derive",
  "libm",
  "rkyv",
@@ -1324,6 +1326,7 @@ version = "0.13.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "2a79b1934803fc692233896a1c06b57f0cf35ced29143fb50f0ee7664a42f2ea"
 dependencies = [
+ "bytemuck",
  "eunomia",
  "libc",
  "mnemosyne-backend 0.10.0",

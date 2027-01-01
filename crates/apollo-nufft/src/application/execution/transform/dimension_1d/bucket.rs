@@ -1,92 +1,47 @@
-//! Bucket-indexed position sorting for 1D NUFFT spreading.
-
+//! Scoped bucket records. Every field is initialized before sorting and
+//! every consumer finishes before the Mnemosyne lease is returned.
 use crate::domain::metadata::grid::UniformDomain1D;
 use crate::infrastructure::kernel::kaiser_bessel::bucket_count;
 use eunomia::Complex64;
+use mnemosyne::{ScratchElement, ScratchPool};
 
-#[derive(Clone, Copy, Debug)]
-pub(crate) struct IndexedPoint1D {
-    pub(crate) x: f64,
-    pub(crate) value: Complex64,
-    bucket: usize,
+type Record<A, B> = (A, B, usize);
+thread_local! {
+    pub(super) static POINTS: ScratchPool<Record<f64, Complex64>> = const { ScratchPool::new() };
+    pub(super) static POSITIONS: ScratchPool<Record<usize, f64>> = const { ScratchPool::new() };
 }
 
-trait BucketIndexed {
-    fn bucket(&self) -> usize;
+pub(super) fn release() {
+    POINTS.with(|pool| pool.release());
+    POSITIONS.with(|pool| pool.release());
 }
 
-impl BucketIndexed for IndexedPoint1D {
-    #[inline]
-    fn bucket(&self) -> usize {
-        self.bucket
-    }
-}
-
-impl BucketIndexed for (usize, f64, usize) {
-    #[inline]
-    fn bucket(&self) -> usize {
-        self.2
-    }
-}
-
+/// Keep bucket order and the original record width in both directions.
+/// The input index restores caller order after interpolation.
 #[inline]
-fn index_positions_by_bucket<T, F>(
+pub(super) fn with_sorted<A, B>(
+    pool: &'static std::thread::LocalKey<ScratchPool<Record<A, B>>>,
     positions: &[f64],
     domain: UniformDomain1D,
     oversampled_len: usize,
     kernel_width: usize,
-    mut project: F,
-) -> Vec<T>
-where
-    T: BucketIndexed,
-    F: FnMut(usize, f64, usize) -> T,
+    project: impl Fn(usize, f64) -> (A, B),
+    consume: impl FnOnce(&[Record<A, B>]),
+) where
+    Record<A, B>: ScratchElement,
 {
     let buckets = bucket_count(oversampled_len, kernel_width);
-    let bucket_scale = buckets as f64 / domain.length_base();
-    let mut indexed: Vec<_> = positions
-        .iter()
-        .enumerate()
-        .map(|(original_index, &x)| {
-            let x_mod = x.rem_euclid(domain.length_base());
-            let bucket = ((x_mod * bucket_scale).floor() as usize).min(buckets - 1);
-            project(original_index, x_mod, bucket)
+    let length = domain.length_base();
+    let scale = buckets as f64 / length;
+    pool.with(|pool| {
+        pool.with_scratch(positions.len(), |records| {
+            for (i, (&x, slot)) in positions.iter().zip(records.iter_mut()).enumerate() {
+                let wrapped = x.rem_euclid(length);
+                let (a, b) = project(i, wrapped);
+                *slot = (a, b, ((wrapped * scale).floor() as usize).min(buckets - 1));
+            }
+            records.sort_unstable_by_key(|r| r.2);
+            consume(records);
         })
-        .collect();
-    indexed.sort_unstable_by_key(BucketIndexed::bucket);
-    indexed
-}
-
-pub(crate) fn sort_points_1d(
-    positions: &[f64],
-    values: &[Complex64],
-    domain: UniformDomain1D,
-    oversampled_len: usize,
-    kernel_width: usize,
-) -> Vec<IndexedPoint1D> {
-    index_positions_by_bucket(
-        positions,
-        domain,
-        oversampled_len,
-        kernel_width,
-        |original_index, x_mod, bucket| IndexedPoint1D {
-            x: x_mod,
-            value: values[original_index],
-            bucket,
-        },
-    )
-}
-
-pub(crate) fn sort_positions_1d(
-    positions: &[f64],
-    domain: UniformDomain1D,
-    oversampled_len: usize,
-    kernel_width: usize,
-) -> Vec<(usize, f64, usize)> {
-    index_positions_by_bucket(
-        positions,
-        domain,
-        oversampled_len,
-        kernel_width,
-        |original_index, x_mod, bucket| (original_index, x_mod, bucket),
-    )
+    });
 }

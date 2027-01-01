@@ -4,8 +4,9 @@
 
 - [patch] #858, #859 validate dense counts and NUFFT wire metadata. Verify
   FFT 0.35.2 before NUFFT 0.16.1 in a registry-only consumer.
-- [patch] #860 check oversampling arithmetic and reuse Mnemosyne scratch
-  for the allocating NUFFT entry points.
+- [patch] #860 CPU plans check expanded layouts and lease Mnemosyne scratch.
+  Verify registry consumption of 0.16.2 after the prerequisite FFT release.
+- [arch] Track public result storage and GPU ownership in Atlas #1050.
 - [patch] #861 retain one coprime lookup per FFT route decision.
 
 ## Local WGPU NUFFT gridding
