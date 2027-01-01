@@ -134,6 +134,19 @@ fn view3_add_assign(view: &mut ArrayViewMut3<'_, Complex64>, index: [usize; 3], 
         .expect("invariant: validated rank-3 Leto mutable view index") += value;
 }
 
+/// Every logical index written by a pass must have its own physical slot.
+/// The contiguous case needs no stride search. Read-only inputs may broadcast.
+fn check_writable(layout: leto::Layout<3>) -> ApolloResult<()> {
+    if layout.is_c_dense() || matches!(layout.is_injective(), Ok(true)) {
+        return Ok(());
+    }
+    Err(ApolloError::validation(
+        "volume_layout",
+        format!("{layout:?}"),
+        "distinct writable elements",
+    ))
+}
+
 fn view3_fill(view: &mut ArrayViewMut3<'_, Complex64>, value: Complex64) {
     if let Some(slice) = view.as_mut_slice() {
         slice.fill(value);

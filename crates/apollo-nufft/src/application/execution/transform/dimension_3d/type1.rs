@@ -30,6 +30,8 @@ impl NufftPlan3D {
         scratch_wz: &mut [f64],
         output: &mut Array3<Complex64>,
     ) {
+        super::check_writable(scratch_grid.layout()).expect("overlapping scratch grid");
+        super::check_writable(output.layout()).expect("overlapping Fourier output");
         self.type1_view_into(
             positions,
             values,
@@ -173,6 +175,7 @@ impl NufftPlan3D {
                 ),
             });
         }
+        super::check_writable(scratch_grid.layout())?;
         // as_slice_mut already applies the backing offset.
         let layout = leto::Layout::c_contiguous(output.shape()).expect("validated shape");
         if let (Some(input), Some(out)) = (

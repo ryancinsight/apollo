@@ -2,6 +2,8 @@
 
 ## Transform capacity
 
+- [patch] #865 require distinct physical elements for writable NUFFT volumes.
+
 - [patch] #864 preserve offset and strided Leto destinations in typed volumes.
 
 - [patch] #858, #859 validate dense counts and NUFFT wire metadata. Verify

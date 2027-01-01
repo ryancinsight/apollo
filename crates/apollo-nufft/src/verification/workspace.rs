@@ -314,3 +314,84 @@ fn check_volume_layout(step: usize) {
     }
     assert_eq!(output.storage().as_slice(), backing);
 }
+
+#[test]
+fn overlapping_volumes_are_rejected_before_writes() {
+    use apollo_fft::CpuStorage;
+    use leto::Storage;
+    use std::panic::{catch_unwind, AssertUnwindSafe};
+    let _trace = trace();
+    let arrange = info_span!("arrange").entered();
+    let plan = NufftPlan3D::new(grid(), 2, 3);
+    let positions = crate::position3_from_metres(&[(0.125, -0.25, 0.375)]);
+    let values = [Complex64::new(1., -0.5)];
+    let marker = Complex64::new(123., -456.);
+    let mut samples = [marker];
+    let mut modes = leto::Array3::from_shape_fn([3, 4, 5], |_| marker);
+    let mut scratch = leto::Array3::new(
+        leto::Layout::try_new([8, 8, 16], [0, 16, 1], 0).expect("broadcast"),
+        leto::VecStorage::new(vec![marker; 128]),
+    )
+    .expect("valid storage");
+    let mut output = leto::Array3::new(
+        leto::Layout::try_new([3, 4, 5], [0, 5, 1], 0).expect("broadcast"),
+        leto::VecStorage::new(vec![marker; 20]),
+    )
+    .expect("valid storage");
+    let mut dense = leto::Array3::from_shape_fn([8, 8, 16], |_| marker);
+    let [mut wx, mut wy, mut wz] = [[1.; 7]; 3];
+    drop(arrange);
+    let act = info_span!("act").entered();
+    let typed = plan.type1_typed_into(
+        positions,
+        &values,
+        &mut scratch,
+        &mut wx,
+        &mut wy,
+        &mut wz,
+        &mut modes,
+        <Complex64 as CpuStorage<Complex64>>::PROFILE,
+    );
+    let forward = catch_unwind(AssertUnwindSafe(|| {
+        plan.type1_into(
+            positions,
+            &values,
+            &mut scratch,
+            &mut wx,
+            &mut wy,
+            &mut wz,
+            &mut modes,
+        )
+    }));
+    let inverse = catch_unwind(AssertUnwindSafe(|| {
+        plan.type2_into(
+            positions,
+            &modes,
+            &mut scratch,
+            &mut wx,
+            &mut wy,
+            &mut wz,
+            &mut samples,
+        )
+    }));
+    let destination = catch_unwind(AssertUnwindSafe(|| {
+        plan.type1_into(
+            positions,
+            &values,
+            &mut dense,
+            &mut wx,
+            &mut wy,
+            &mut wz,
+            &mut output,
+        )
+    }));
+    drop(act);
+    let _assert = info_span!("assert").entered();
+    assert!(typed.is_err());
+    assert!(forward.is_err() && inverse.is_err() && destination.is_err());
+    assert_eq!(scratch.storage().as_slice(), [marker; 128]);
+    assert_eq!(output.storage().as_slice(), [marker; 20]);
+    assert_eq!(samples, [marker]);
+    assert_eq!([wx, wy, wz], [[1.; 7]; 3]);
+    assert!(modes.iter().chain(dense.iter()).all(|&x| x == marker));
+}

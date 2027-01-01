@@ -40,6 +40,7 @@ impl NufftPlan3D {
         scratch_wz: &mut [f64],
         output: &mut [Complex64],
     ) {
+        super::check_writable(scratch_grid.layout()).expect("overlapping scratch grid");
         self.type2_view_into(
             positions,
             modes.view(),

@@ -2,6 +2,10 @@
 
 ## #860 CPU NUFFT storage [patch]
 
+On 25dfd09f the typed forward path accepted eight planes sharing one
+physical plane (#865). Use Leto layout injectivity before mutation.
+Both raw directions reject the same layout with all sentinels intact.
+
 Review exposed a double offset when wrapping already trimmed Leto slices.
 Rebuild their packed layout at offset zero. The old conversion path also
 panicked for valid strided output (#864). Logical iteration now preserves

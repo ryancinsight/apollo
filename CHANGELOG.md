@@ -6,6 +6,8 @@
 
 ### Fixed
 
+- Reject aliasing scratch grids and forward output before writing a 3D transform.
+
 - Respect offset and strided Leto volumes in typed transforms. Reject overlapping forward output before writing.
 
 - Reject overflowing CPU plan dimensions before creating deconvolution or FFT storage.
