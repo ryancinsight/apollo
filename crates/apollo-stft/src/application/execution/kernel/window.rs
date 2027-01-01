@@ -35,20 +35,27 @@ impl Window {
     /// # Errors
     ///
     /// [`StftError::InvalidWindowParameter`] for a Tukey `alpha` outside
-    /// `[0, 1]` or not finite.
+    /// `[0, 1]` or not finite. Otherwise a zero length returns
+    /// [`StftError::EmptyFrameLength`].
     pub fn coefficients(self, n: usize) -> StftResult<Array1<f64>> {
+        Ok(Array1::from_shape_fn([n], self.generator(n)?))
+    }
+
+    // Validate before either storage backend allocates. Both constructors
+    // supply indices from the same contiguous one-dimensional shape.
+    fn generator(self, n: usize) -> StftResult<impl Fn([usize; 1]) -> f64> {
         if let Self::Tukey { alpha } = self {
             if !(0.0..=1.0).contains(&alpha) {
                 return Err(StftError::InvalidWindowParameter);
             }
         }
-        if n == 1 {
-            return Ok(Array1::from(vec![1.0]));
-        }
+        let n = crate::FrameLength::new(n)?.samples();
         let span = (n - 1) as f64;
-        // Each window is evaluated at the nearer end, so `w[i]` and
-        // `w[N - 1 - i]` are the same value, not two roundings of it.
-        Ok(Array1::from_shape_fn([n], |[i]| {
+        // Evaluate at the nearer end for bitwise symmetry.
+        Ok(move |[i]: [usize; 1]| {
+            if n == 1 {
+                return 1.0;
+            }
             let edge = i.min(n - 1 - i);
             let x = edge as f64 / span;
             match self {
@@ -61,8 +68,23 @@ impl Window {
                 Self::Tukey { alpha } if edge == 0 && alpha > 0.0 => 0.0,
                 Self::Tukey { alpha } => signal::tukey(x, alpha),
             }
-        }))
+        })
     }
+}
+
+/// Evaluate the same coefficients as the public constructor in transient
+/// Mnemosyne storage. Only the admission decision survives the first call.
+#[cfg(feature = "wgpu")]
+pub(crate) fn hann_admission(n: usize, hop: usize, len: usize) -> StftResult<bool> {
+    let window = leto::Array::<f64, leto::MnemosyneStorage<f64>, 1>::from_mnemosyne_shape_fn(
+        [n],
+        Window::Hann.generator(n)?,
+    );
+    Ok(wola_weights_defined(
+        window.as_slice().expect("contiguous Hann window"),
+        hop,
+        len,
+    ))
 }
 
 /// Whether the weighted overlap-add inverse of a `signal_len`-sample signal

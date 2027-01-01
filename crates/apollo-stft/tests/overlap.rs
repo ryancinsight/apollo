@@ -120,3 +120,30 @@ fn admission_matches_full_frame_scatter() {
         }
     }
 }
+
+#[test]
+fn window_validation_precedes_coefficient_generation() {
+    use apollo_stft::Window;
+    let _guard = trace();
+    let windows = tracing::info_span!("arrange").in_scope(|| {
+        [
+            Window::Hann,
+            Window::Hamming,
+            Window::Blackman,
+            Window::Tukey { alpha: 0.0 },
+            Window::Tukey { alpha: 0.5 },
+            Window::Tukey { alpha: 1.0 },
+        ]
+    });
+    for window in windows {
+        let (zero, one) = tracing::info_span!("act", ?window)
+            .in_scope(|| (window.coefficients(0), window.coefficients(1)));
+        let _assert = tracing::info_span!("assert", ?window).entered();
+        assert_eq!(zero, Err(StftError::EmptyFrameLength));
+        assert_eq!(one.expect("singleton").as_slice(), Some([1.0].as_slice()));
+    }
+    assert_eq!(
+        Window::Tukey { alpha: f64::NAN }.coefficients(0),
+        Err(StftError::InvalidWindowParameter)
+    );
+}

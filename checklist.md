@@ -1,6 +1,12 @@
 # Apollo Checklist
 
-Active sprint target `apollo-stft 0.17.4` [patch]
+Active sprint target `apollo-stft 0.17.5` [patch]
+
+- [x] [patch] Exercise zero and singleton lengths for every valid family (#795).
+- [x] [patch] Check lazy admission, diagnostic allocation and rejection precedence (#849).
+- [ ] [patch] Verify integrated CI and fresh registry consumers.
+
+Previous sprint target `apollo-stft 0.17.4` [patch]
 
 - [x] [patch] Check tie ordering, reordering, repeated passes and validation.
 - [x] [patch] Verify owned-only warm allocations through 1,024 peaks (#846).

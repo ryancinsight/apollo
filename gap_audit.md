@@ -1,5 +1,15 @@
 # Apollo gap audit
 
+## Window generation and admission (#795, #849)
+
+[patch] At 3426da89, a zero-length window panicked in debug and
+returned an empty array in release. Validate with FrameLength after Tukey
+parameter checks. A repeated 512-sample Hann rejection allocated 4,306
+bytes, including a 4,096-byte coefficient array. Only the 210-byte
+diagnostic remains on the tested host. First inverse use evaluates
+coefficients in transient Mnemosyne storage. The reusable workspace
+retains a geometry-dependent decision for both outcomes.
+
 ## Peak ordering (#846)
 
 [patch] At 9c5cfe81 a warm four-bin request allocated 160 bytes for
