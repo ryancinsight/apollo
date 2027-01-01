@@ -12,8 +12,10 @@
 //! machine-checked proof of the global bound.
 
 mod adjoint;
+pub(crate) mod allocations;
 mod direct_identity;
 mod in_place_consistency;
 mod kernel_width;
 mod typed_storage_1d;
 mod typed_storage_3d;
+mod workspace;

@@ -2,6 +2,32 @@
 
 ## [Unreleased]
 
+## [apollo-nufft 0.16.2] - Unreleased
+
+### Fixed
+
+- Reject aliasing scratch grids and forward output before writing a 3D transform.
+
+- Respect offset and strided Leto volumes in typed transforms. Reject overlapping forward output before writing.
+
+- Reject overflowing CPU plan dimensions before creating deconvolution or FFT storage.
+- Reuse Mnemosyne grids, interpolation weights and sorting records in both ranks.
+  Borrow contiguous complex inputs and write Leto results directly.
+
+## [apollo-fft 0.35.2] - Unreleased
+
+### Fixed
+
+- [patch] Reject overflowing element counts and impossible typed plan layouts
+  before constructing tables (#858). Query cached coprime factors once (#861).
+
+## [apollo-nufft 0.16.1] - Unreleased
+
+### Fixed
+
+- [patch] Validate decoded domains and grids through their constructors
+  and reject grid volume overflow through Apollo FFT 0.35.2 (#858, #859).
+
 ## [apollo-fft 0.35.1] - 2026-12-30
 
 ### Changed

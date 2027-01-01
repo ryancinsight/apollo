@@ -1,9 +1,8 @@
 //! Cost, storage and lifetime checks on the production coordinate plan.
 
 use super::plan::Plan;
-use crate::infrastructure::transport::gpu::verification::{
-    count_allocations, local::trace, support::backend,
-};
+use crate::infrastructure::transport::gpu::verification::{local::trace, support::backend};
+use crate::verification::allocations::count_allocations;
 use crate::{NufftGpuBuffers1D, UniformDomain1D};
 use eunomia::{Complex32, Complex64};
 use proptest::prelude::*;

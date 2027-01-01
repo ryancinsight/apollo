@@ -1,3 +1,4 @@
+mod construction;
 use super::super::lanes;
 use super::super::lanes::{Direction, Forward, Inverse, InverseUnnormalized};
 use super::super::twiddles::cached_power_of_two_twiddle;
@@ -8,7 +9,6 @@ use crate::application::execution::kernel::components::base128::instance_major::
 };
 use crate::application::execution::kernel::mixed_radix::scalar::plan_scratch::PlanScratch;
 use crate::application::execution::kernel::mixed_radix::MixedRadixScalar;
-use crate::application::execution::kernel::real_fft::split_twiddle_table;
 use crate::application::execution::plan::fft::layout::with_c_order_view;
 use crate::domain::metadata::shape::Shape3D;
 use eunomia::Complex;
@@ -64,35 +64,6 @@ where
     F: MixedRadixScalar<Complex = Complex<F>>,
     F::Complex: PlanScratch,
 {
-    /// Create a new 3D plan.
-    #[must_use]
-    pub fn new(shape: Shape3D) -> Self {
-        crate::application::execution::kernel::scratch_hook::ensure_registered();
-        let (nx, ny, nz) = (shape.nx(), shape.ny(), shape.nz());
-        let m = nz / 2;
-        let nz_c_val = m + 1;
-        Self {
-            base64: if [nx, ny, nz].contains(&64) {
-                State64::new_if_supported(64).map(Arc::new)
-            } else {
-                None
-            },
-            nx,
-            ny,
-            nz,
-            nz_c: nz_c_val,
-            twiddle_z_fwd: cached_power_of_two_twiddle::<F, true>(nz),
-            twiddle_z_inv: std::sync::OnceLock::new(),
-            twiddle_y_fwd: cached_power_of_two_twiddle::<F, true>(ny),
-            twiddle_y_inv: std::sync::OnceLock::new(),
-            twiddle_x_fwd: cached_power_of_two_twiddle::<F, true>(nx),
-            twiddle_x_inv: std::sync::OnceLock::new(),
-            twiddle_half_z_fwd: cached_power_of_two_twiddle::<F, true>(m),
-            twiddle_half_z_inv: std::sync::OnceLock::new(),
-            split_twiddles: split_twiddle_table::<F>(nz),
-        }
-    }
-
     /// Return the half-spectrum bookkeeping value `nz / 2 + 1`.
     #[must_use]
     pub fn nz_c(&self) -> usize {

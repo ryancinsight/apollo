@@ -5,6 +5,8 @@ use gaia_cartesian::uniform_displacement;
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
 
+mod decode;
+
 /// NUFFT metadata validation error.
 #[derive(Debug, Error, Clone, PartialEq)]
 #[error("invalid NUFFT metadata field {field}: {value} ({reason})")]
@@ -32,6 +34,7 @@ impl NufftMetadataError {
 /// TODO(aequitas#212): replace these `Length` displacements with the affine
 /// position type once aequitas distinguishes a position from a displacement.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(try_from = "decode::UniformDomain1D")]
 pub struct UniformDomain1D {
     /// Number of uniform samples or Fourier bins.
     pub(crate) n: usize,
@@ -132,6 +135,7 @@ pub struct SamplePosition3D {
 
 /// Uniform 3D periodic grid descriptor used by NUFFT surfaces.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(try_from = "decode::UniformGrid3D")]
 pub struct UniformGrid3D {
     /// X dimension.
     pub(crate) nx: usize,
@@ -152,7 +156,7 @@ impl UniformGrid3D {
     ///
     /// # Errors
     ///
-    /// Returns an error for an empty axis or a nonpositive or nonfinite spacing.
+    /// Returns an error for an empty axis, invalid spacing or unrepresentable volume.
     pub fn new(shape: GridShape, spacing: AxisSpacing) -> Result<Self, NufftMetadataError> {
         let dx = *spacing.x.as_base();
         let dy = *spacing.y.as_base();
@@ -175,6 +179,11 @@ impl UniformGrid3D {
                 ));
             }
         }
+        // Preserve NUFFT field diagnostics above. Delegate element-count
+        // admission to the same descriptor used by dense FFT plans.
+        apollo_fft::Shape3D::new(shape.x, shape.y, shape.z).map_err(|error| {
+            NufftMetadataError::validation("shape", error, "volume must fit usize")
+        })?;
         Ok(Self {
             nx: shape.x,
             ny: shape.y,

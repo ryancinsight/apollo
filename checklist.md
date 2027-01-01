@@ -1,5 +1,19 @@
 # Apollo Checklist
 
+Active targets **apollo-fft 0.35.2** and **apollo-nufft 0.16.2** [patch]
+
+- [x] [patch] #865 reject overlapping grids before changing scratch, weights or output.
+
+- [x] [patch] #864 verify dense offsets, stride gaps and overlapping output rejection.
+
+- [x] [patch] #860 validate support, radix, volume and byte limits before planning.
+- [x] [patch] #860 exercise both CPU ranks on warm workers and release/refill.
+- [ ] [patch] Qualify the remaining GPU and public result storage paths with Mnemosyne.
+
+- [x] [patch] Test count overflow, decoded metadata and complex layout limits.
+- [x] [patch] Preserve the zero-sized static plan and remove duplicate factor lookup.
+- [ ] [patch] Qualify both package archives and registry-only resolution in dependency order.
+
 Completed sprint target [`apollo-nufft 0.13.1`](https://github.com/ryancinsight/apollo/releases/tag/apollo-nufft-v0.13.1) [patch]
 
 - [x] [patch] [#783](https://github.com/ryancinsight/apollo/issues/783) Check local work, memory, reuse, adjoint consistency and public Fourier outputs on Metal. [Evidence](gap_audit.md#local-wgpu-nufft-gridding)

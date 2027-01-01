@@ -1,5 +1,47 @@
 # Apollo gap audit
 
+## #860 CPU NUFFT storage [patch]
+
+On 25dfd09f the typed forward path accepted eight planes sharing one
+physical plane (#865). Use Leto layout injectivity before mutation.
+Both raw directions reject the same layout with all sentinels intact.
+
+Review exposed a double offset when wrapping already trimmed Leto slices.
+Rebuild their packed layout at offset zero. The old conversion path also
+panicked for valid strided output (#864). Logical iteration now preserves
+padding and rejects aliasing. Keep the public axis_deconv result type
+unchanged and share its formula with the plan-owned storage builder.
+
+On 29935367 warm forward, inverse, caller-owned forward and caller-owned
+inverse calls made 3/3/1/1 allocations for a line and 6/6/1/1 for a volume.
+The same worker-local allocator probes now measure 1/1/0/0 for each rank
+on the tested layouts. Returned Vec and Array storage still belongs to the
+caller. These counts exclude other threads and cold pool growth.
+
+The 3D radix regression formerly panicked in integer addition. Validate the
+expanded dimensions before planning in both profiles. GPU transfers and
+public result ownership remain separate Atlas #1050 work.
+
+## Shape and plan capacity [patch]
+
+On 586082bd, (2^22, 2^21, 2^21) passed Shape3D construction on a
+64-bit host and panicked in volume(). The exact result is 2^64. A forged
+zero extent also survived UniformGrid3D decoding. Static plans accepted the
+first length beyond the complex layout limit through new and Default.
+
+Under [ADR 0044](docs/adr/0044-shape-descriptors-validate-at-construction.md),
+every positive prefix is bounded by the final element count. FFT constructors
+check that count once and NUFFT delegates to Shape3D. Decoding preserves wire
+field order and validates quantities through the public constructors. Plan
+creation checks the actual complex layout before building tables. A shape
+alone does not promise that a buffer of every precision fits. See the
+shape_capacity and grid_capacity integration tests for #858 and #859.
+Oversampling and reusable NUFFT scratch remain under #860.
+
+The #861 filtered and unfiltered factor queries returned the same pair and
+strategy. One query covers both outcomes. The execution kernel still selects
+the supported codelet.
+
 ## Local WGPU NUFFT gridding
 
 [Issue #783](https://github.com/ryancinsight/apollo/issues/783) [patch] affects both directions in 1D and 3D at `0aeb9fcf`. The independent endpoint test and nonfinite-input test fail there. The revised public paths pass both tests and the 97-test all-feature NUFFT suite with Metal required. For 1024 modes and 10000 dispersed samples, warm Type-1 falls from 1.982 to 0.370 ms and Type-2 from 0.771 to 0.261 ms. The coordinate plan costs 601372 device bytes. One-shot execution can remain slower than direct. [Design, reproduction, errors, memory and timing limits](crates/apollo-nufft/src/infrastructure/transport/gpu/infrastructure/kernel/gridding/design.md)
