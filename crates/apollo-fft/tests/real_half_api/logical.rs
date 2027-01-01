@@ -38,12 +38,9 @@ fn check<const N: usize>(
             },
             0.,
         );
-    }
-    // The split must ignore even a non-Hermitian upper half.
-    let width = shape[N - 1];
-    if width == 4 {
-        for i in (3..count).step_by(width) {
-            backing[offset - i].re = f64::NAN;
+        // A length-four split must ignore even a non-Hermitian upper half.
+        if shape[N - 1] == 4 && i % 4 == 3 {
+            backing[slot].re = f64::NAN;
         }
     }
     let bins = Array::new(
@@ -96,21 +93,24 @@ fn reversed_volume() {
 #[test]
 fn reversed_radix_line_keeps_outer_bins_during_nested_work() {
     use apollo_fft::{PlanCacheProvider, RealFftData, Shape1D};
-    let plan = f64::get_1d_plan(Shape1D::new(512).unwrap());
+    let plan = f64::get_1d_plan(Shape1D::new(512).expect("positive radix length"));
     check([512], -1, |bins| f64::inverse_1d(plan.as_ref(), bins));
 }
 
 #[test]
 fn split_ignores_upper_rank_1() {
+    check([4], 1, apollo_fft::ifft_1d_array::<f64>);
     check([4], -1, apollo_fft::ifft_1d_array::<f64>);
 }
 
 #[test]
 fn split_ignores_upper_rank_2() {
+    check([2, 4], 1, apollo_fft::ifft_2d_array::<f64>);
     check([2, 4], -1, apollo_fft::ifft_2d_array::<f64>);
 }
 
 #[test]
 fn split_ignores_upper_rank_3() {
+    check([2, 2, 4], 1, apollo_fft::ifft_3d_array::<f64>);
     check([2, 2, 4], -1, apollo_fft::ifft_3d_array::<f64>);
 }
