@@ -1,6 +1,6 @@
 [package]
 name = "apollo-nufft"
-version = "0.16.1"
+version = "0.16.2"
 rust-version.workspace = true
 edition = "2021"
 license = "MIT"
@@ -29,8 +29,9 @@ apollo-fft = { version = "0.35.2", path = "../apollo-fft" }
 apollo-leto-interop = { version = "0.25.0", path = "../apollo-leto-interop" }
 hermes-simd = { workspace = true }
 leto = { workspace = true }
-eunomia = { workspace = true, features = ["serde"] }
-mnemosyne = { workspace = true }
+eunomia = { workspace = true, features = ["serde", "bytemuck"] }
+mnemosyne = { workspace = true, features = ["bytemuck"] }
+bytemuck = { version = "1.25.2", features = ["derive"] }
 moirai = { workspace = true }
 serde = { workspace = true }
 thiserror = { workspace = true }

@@ -22,7 +22,6 @@
 //! Transforms Using Min-Max Interpolation." *IEEE Trans. Signal Process.* **51**(2),
 //! 560–574. <https://doi.org/10.1109/TSP.2002.807005>
 
-use leto::Array1;
 use std::f64::consts::PI;
 
 /// Evaluate the modified Bessel function of order zero.
@@ -140,11 +139,31 @@ pub fn axis_deconv(
     kernel_width: usize,
     beta: f64,
     i0_beta: f64,
-) -> Array1<f64> {
-    Array1::from_shape_fn([n], |[k]| {
+) -> leto::Array1<f64> {
+    leto::Array1::from_shape_fn([n], deconv_values(n, m, kernel_width, beta, i0_beta))
+}
+
+pub(crate) fn plan_deconv(
+    n: usize,
+    m: usize,
+    kernel_width: usize,
+    beta: f64,
+    i0_beta: f64,
+) -> leto::Array<f64, leto::MnemosyneStorage<f64>, 1> {
+    leto::Array::from_mnemosyne_shape_fn([n], deconv_values(n, m, kernel_width, beta, i0_beta))
+}
+
+fn deconv_values(
+    n: usize,
+    m: usize,
+    kernel_width: usize,
+    beta: f64,
+    i0_beta: f64,
+) -> impl Fn([usize; 1]) -> f64 {
+    move |[k]| {
         let xi = fft_signed_index(k, n) as f64 / m as f64;
         1.0 / kb_kernel_ft(xi, kernel_width, beta, i0_beta)
-    })
+    }
 }
 
 /// Maps an unsigned index from `[0..N]` to a signed Fourier-centric integer inside `[-N/2..N/2]`.

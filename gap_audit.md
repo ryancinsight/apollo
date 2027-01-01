@@ -1,5 +1,27 @@
 # Apollo gap audit
 
+## #860 CPU NUFFT storage [patch]
+
+On 25dfd09f the typed forward path accepted eight planes sharing one
+physical plane (#865). Use Leto layout injectivity before mutation.
+Both raw directions reject the same layout with all sentinels intact.
+
+Review exposed a double offset when wrapping already trimmed Leto slices.
+Rebuild their packed layout at offset zero. The old conversion path also
+panicked for valid strided output (#864). Logical iteration now preserves
+padding and rejects aliasing. Keep the public axis_deconv result type
+unchanged and share its formula with the plan-owned storage builder.
+
+On 29935367 warm forward, inverse, caller-owned forward and caller-owned
+inverse calls made 3/3/1/1 allocations for a line and 6/6/1/1 for a volume.
+The same worker-local allocator probes now measure 1/1/0/0 for each rank
+on the tested layouts. Returned Vec and Array storage still belongs to the
+caller. These counts exclude other threads and cold pool growth.
+
+The 3D radix regression formerly panicked in integer addition. Validate the
+expanded dimensions before planning in both profiles. GPU transfers and
+public result ownership remain separate Atlas #1050 work.
+
 ## Shape and plan capacity [patch]
 
 On 586082bd, (2^22, 2^21, 2^21) passed Shape3D construction on a

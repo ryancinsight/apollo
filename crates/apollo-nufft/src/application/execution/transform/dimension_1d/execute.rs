@@ -51,6 +51,7 @@ pub(crate) fn nufft_type1_1d_metres(
         "positions/value length mismatch"
     );
     let two_pi_over_l = radians_per_metre(domain.length_base());
+    super::super::workspace::check_grid(domain.n);
     let mut output = vec![Complex64::new(0.0, 0.0); domain.n];
     let work_items = domain.n.saturating_mul(positions.len());
     if work_items >= DIRECT_PAR_OP_THRESHOLD {
