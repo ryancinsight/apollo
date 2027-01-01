@@ -5,6 +5,14 @@ multiresolution analysis.
 
 ## Architecture
 
+CPU CWT plans read a signal once. Below eight samples the direct kernel
+uses a bounded stack array. At eight and above, Apollo prepares one
+zero-padded spectrum in Mnemosyne input scratch and shares it across
+scale rows. Each worker reuses separate output scratch. Moirai schedules
+disjoint dense rows. A checked Leto iterator streams strided output in
+logical order and rejects aliases before the first write. The standalone
+`CwtSpectrum` retains its own aligned bins beyond the call.
+
 For a length N CPU DWT, the plan borrows the input and writes the final
 bands directly. Its nonfinal approximations alternate between Mnemosyne
 scratch slices of at most N/2 and N/4 elements through Apollo's CpuElement.

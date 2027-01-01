@@ -13,11 +13,6 @@ use crate::domain::metadata::wavelet::ContinuousWavelet;
 
 const HERMES_CWT_LEN_THRESHOLD: usize = 8_192;
 
-thread_local! {
-    static CWT_WEIGHT_SCRATCH: mnemosyne::scratch::ScratchPool<f64> =
-        const { mnemosyne::scratch::ScratchPool::new() };
-}
-
 /// Evaluate the selected mother wavelet at normalized time `t`.
 #[must_use]
 pub fn mother_wavelet(wavelet: ContinuousWavelet, t: f64) -> f64 {
@@ -47,12 +42,11 @@ pub fn coefficient(signal: &[f64], wavelet: ContinuousWavelet, scale: f64, shift
 }
 
 fn coefficient_hermes(signal: &[f64], wavelet: ContinuousWavelet, scale: f64, shift: usize) -> f64 {
-    CWT_WEIGHT_SCRATCH.with(|pool| {
-        pool.with_scratch(signal.len(), |weights| {
-            fill_cwt_weights(weights, wavelet, scale, shift);
-            hermes_simd::dot::<f64>(signal, weights)
-                .expect("CWT Hermes dot uses equal-length signal and weight slices")
-        })
+    use apollo_fft::CpuElement;
+    f64::with_input_scratch(signal.len(), |weights| {
+        fill_cwt_weights(weights, wavelet, scale, shift);
+        hermes_simd::dot::<f64>(signal, weights)
+            .expect("CWT Hermes dot uses equal-length signal and weight slices")
     })
 }
 

@@ -3,8 +3,7 @@
 use crate::domain::contracts::error::{WaveletError, WaveletResult};
 use crate::domain::metadata::wavelet::ContinuousWavelet;
 use crate::domain::spectrum::coefficients::CwtCoefficients;
-use crate::infrastructure::kernel::continuous::coefficient;
-use crate::infrastructure::kernel::continuous::convolution::{CwtSpectrum, FFT_CWT_LEN_THRESHOLD};
+mod rows;
 use crate::WaveletStorage;
 use apollo_fft::PrecisionProfile;
 use leto::Array2;
@@ -64,7 +63,7 @@ impl CwtPlan {
 
     /// Execute the CWT. Output shape is `(scales, signal_len)`.
     ///
-    /// Above [`FFT_CWT_LEN_THRESHOLD`] each scale row is evaluated as one
+    /// At or above [`crate::infrastructure::kernel::continuous::convolution::FFT_CWT_LEN_THRESHOLD`] each scale row is evaluated as one
     /// circular cross-correlation through `apollo-fft`, costing
     /// O(scales · n log n) with `2n - 1` mother-wavelet evaluations per scale.
     /// Below it the direct O(scales · n²) kernel runs, which is also the
@@ -79,69 +78,19 @@ impl CwtPlan {
             .len()
             .checked_mul(self.len)
             .ok_or(WaveletError::CoefficientShapeMismatch)?;
-        let values = if self.len >= FFT_CWT_LEN_THRESHOLD {
-            self.transform_via_convolution(signal, output_len)
-        } else {
-            self.transform_direct(output_len, signal)
-        };
+        let mut values = vec![0.0; output_len];
+        self.dense(signal.iter().copied(), &mut values);
         let values = Array2::from_shape_vec([self.scales.len(), self.len], values)
-            .expect("CWT output shape");
-
+            .map_err(|_| WaveletError::CoefficientShapeMismatch)?;
         Ok(CwtCoefficients::new(self.scales.clone(), values))
     }
 
-    /// Row-major coefficients from one shared signal spectrum, one scale row
-    /// per parallel task.
-    fn transform_via_convolution(&self, signal: &[f64], output_len: usize) -> Vec<f64> {
-        let spectrum = CwtSpectrum::new(signal);
-        let rows = moirai::map_collect_index_with::<moirai::Adaptive, _, _>(
-            self.scales.len(),
-            |scale_index| {
-                let mut row = vec![0.0; self.len];
-                spectrum.row_into(self.wavelet, self.scales[scale_index].value(), &mut row);
-                row
-            },
-        );
-        let mut values = Vec::with_capacity(output_len);
-        for row in rows {
-            values.extend_from_slice(&row);
-        }
-        values
-    }
-
-    /// Direct per-coefficient evaluation: the transform's specification, and
-    /// the oracle the convolution path is verified against.
-    ///
-    /// Collects directly into the row-major output buffer; the indexed map
-    /// preserves logical order while avoiding one allocation per scale row.
-    fn transform_direct(&self, output_len: usize, signal: &[f64]) -> Vec<f64> {
-        moirai::map_collect_index_with::<moirai::Adaptive, _, _>(output_len, |index| {
-            let scale_index = index / self.len;
-            let shift = index % self.len;
-            coefficient(
-                signal,
-                self.wavelet,
-                self.scales[scale_index].value(),
-                shift,
-            )
-        })
-    }
-
-    /// Execute the CWT from a Leto 1D signal view.
-    ///
-    /// Contiguous Leto views are borrowed directly; strided views are copied once
-    /// into logical order before reusing the canonical slice CWT kernel.
+    /// Read the Leto view in logical order and write a Mnemosyne-backed result.
     pub fn transform_leto(
         &self,
         signal: leto::ArrayView1<'_, f64>,
     ) -> WaveletResult<leto::Array<f64, leto::MnemosyneStorage<f64>, 2>> {
-        if signal.shape()[0] == 0 {
-            return Err(WaveletError::EmptySignal);
-        }
-        let signal = apollo_leto_interop::view_cow(&signal);
-        let coefficients = self.transform(signal.as_ref())?;
-        apollo_leto_interop::try_dense_from_array(coefficients.values())
-            .ok_or(WaveletError::CoefficientShapeMismatch)
+        self.transform_leto_typed(signal, PrecisionProfile::HIGH_ACCURACY_F64)
     }
 
     /// Execute the CWT for `f64`, `f32`, or mixed `F16` storage into a
@@ -164,11 +113,27 @@ impl CwtPlan {
         if signal.shape()[0] == 0 {
             return Err(WaveletError::EmptySignal);
         }
-        let signal = apollo_leto_interop::view_cow(&signal);
-        let mut output = Array2::<T>::from_elem([self.scales.len(), self.len], T::from_cpu(0.0));
-        self.transform_typed_into(signal.as_ref(), &mut output, profile)?;
-        apollo_leto_interop::try_dense_from_array(&output)
-            .ok_or(WaveletError::CoefficientShapeMismatch)
+        profile.ensure_matches(T::PROFILE, || WaveletError::PrecisionMismatch)?;
+        if signal.shape()[0] != self.len {
+            return Err(WaveletError::LengthMismatch);
+        }
+        self.scales
+            .len()
+            .checked_mul(self.len)
+            .ok_or(WaveletError::CoefficientShapeMismatch)?;
+        let mut output =
+            leto::Array::from_mnemosyne_shape_fn([self.scales.len(), self.len], |_| {
+                T::from_cpu(0.0)
+            });
+        let values = output
+            .as_slice_mut()
+            .ok_or(WaveletError::CoefficientShapeMismatch)?;
+        if let Some(samples) = signal.as_slice() {
+            self.dense(samples.iter().copied(), values);
+        } else {
+            self.dense(signal.iter().copied(), values);
+        }
+        Ok(output)
     }
 }
 

@@ -1,6 +1,11 @@
 # Apollo Checklist
 
-Active sprint target `apollo-wavelet 0.17.1` [patch]
+Active sprint target `apollo-wavelet 0.17.2` [patch]
+
+- [x] [patch] Verify reversed strides, untouched padding, rejected aliases, FFT size boundaries and warm allocation counts in both CWT paths.
+- [ ] [patch] Check integration after #837, hosted gates and the registry archive.
+
+Prerequisite target `apollo-wavelet 0.17.1` [patch]
 
 - [x] [patch] Reject invalid level shifts and malformed Leto partitions. Verify strided D4 against a periodic matrix and its transpose (#834).
 - [x] [patch] Verify both warm typed directions at depths one through five for each CPU storage profile (#835).
