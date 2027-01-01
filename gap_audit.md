@@ -1,5 +1,12 @@
 # Apollo gap audit
 
+## Positive serialized geometry (#853)
+
+[patch] At f8dba610 deserializing 0 produced FrameLength(0), bypassing
+the constructor. Both count types now store NonZeroUsize. Positive JSON
+counts keep their integer representation. The metadata invariant concerns
+positivity only. Plan construction still owns the hop limit.
+
 ## Window generation and admission (#795, #849)
 
 [patch] At 3426da89, a zero-length window panicked in debug and

@@ -4,7 +4,7 @@
 
 - [x] [patch] Remove inverse spectrum staging and route both host outputs through Mnemosyne (#847).
 - [x] [patch] Reject empty windows before computing the span (#795).
-- [ ] [patch] Validate deserialized frame and hop lengths (#853).
+- [x] [patch] Validate deserialized frame and hop lengths (#853).
 - [x] [patch] Avoid reconstructing the Hann window per buffered inverse (#849).
 
 ## Inverse STFT storage

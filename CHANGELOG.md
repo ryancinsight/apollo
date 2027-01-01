@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+## [apollo-stft 0.17.6] - Unreleased
+
+### Fixed
+
+- [patch] Reject zero frame and hop counts when deserializing STFT metadata (#853).
+
 ## [apollo-stft 0.17.5] - Unreleased
 
 ### Fixed

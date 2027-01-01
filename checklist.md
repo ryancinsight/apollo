@@ -1,6 +1,12 @@
 # Apollo Checklist
 
-Active sprint target `apollo-stft 0.17.5` [patch]
+Active sprint target `apollo-stft 0.17.6` [patch]
+
+- [x] [patch] Reject zero length during standalone and nested deserialization.
+- [x] [patch] Verify positive counts through usize::MAX and plan admission (#853).
+- [ ] [patch] Verify integrated CI and fresh registry consumers.
+
+Previous sprint target `apollo-stft 0.17.5` [patch]
 
 - [x] [patch] Exercise zero and singleton lengths for every valid family (#795).
 - [x] [patch] Check lazy admission, diagnostic allocation and rejection precedence (#849).

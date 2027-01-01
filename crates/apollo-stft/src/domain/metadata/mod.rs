@@ -2,6 +2,7 @@
 
 use crate::domain::contracts::error::{StftError, StftResult};
 use aequitas::systems::si::quantities::Frequency;
+use core::num::NonZeroUsize;
 use serde::{Deserialize, Serialize};
 
 /// Frame length in samples. Distinct from [`HopLength`] so the two counts
@@ -14,41 +15,43 @@ use serde::{Deserialize, Serialize};
 /// let _swapped = StftPlan::new(hop, frame);
 /// ```
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-pub struct FrameLength(usize);
+#[repr(transparent)]
+pub struct FrameLength(NonZeroUsize);
 
 /// Hop length in samples. Distinct from [`FrameLength`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-pub struct HopLength(usize);
+#[repr(transparent)]
+pub struct HopLength(NonZeroUsize);
 
 impl FrameLength {
     /// A positive frame length.
     pub const fn new(samples: usize) -> StftResult<Self> {
-        if samples == 0 {
-            return Err(StftError::EmptyFrameLength);
+        match NonZeroUsize::new(samples) {
+            Some(count) => Ok(Self(count)),
+            None => Err(StftError::EmptyFrameLength),
         }
-        Ok(Self(samples))
     }
 
     /// Sample count.
     #[must_use]
     pub const fn samples(self) -> usize {
-        self.0
+        self.0.get()
     }
 }
 
 impl HopLength {
     /// A positive hop length.
     pub const fn new(samples: usize) -> StftResult<Self> {
-        if samples == 0 {
-            return Err(StftError::EmptyHopSize);
+        match NonZeroUsize::new(samples) {
+            Some(count) => Ok(Self(count)),
+            None => Err(StftError::EmptyHopSize),
         }
-        Ok(Self(samples))
     }
 
     /// Sample count.
     #[must_use]
     pub const fn samples(self) -> usize {
-        self.0
+        self.0.get()
     }
 }
 
@@ -64,10 +67,11 @@ pub struct StftConfig {
 }
 
 impl StftConfig {
-    /// Create a new configuration.
+    /// Create a configuration from two positive sample counts.
     ///
-    /// # Errors
-    /// Returns `Err(StftError::InvalidFrameLength)` if either length is zero.
+    /// Both length types enforce positivity during construction and
+    /// deserialization. Plan validation separately checks the hop against
+    /// the frame length.
     pub fn new(frame_len: FrameLength, hop_len: HopLength) -> Self {
         Self {
             frame_len,
