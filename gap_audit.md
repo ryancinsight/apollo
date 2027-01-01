@@ -11,6 +11,12 @@ a unit spectrum plus an origin bin of weight N yields one everywhere
 plus an origin impulse. The six probes verify this result, unchanged
 input and one allocation. These counts exclude cold pool growth.
 
+Review of 94fb85af exposed three further failures. NaN upper bins
+contaminated reversed length-four transforms because physical contiguity
+selected the algorithm. Split eligibility now depends only on scalar and
+length. Strided lanes gather DC through Nyquist in logical order. A
+separate direct 512-bin full inverse checks nested scratch ownership.
+
 ## #860 CPU NUFFT storage [patch]
 
 On 25dfd09f the typed forward path accepted eight planes sharing one
