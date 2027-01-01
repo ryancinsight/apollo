@@ -58,7 +58,7 @@ use std::f64::consts::PI;
 /// Release this module's thread-local scratch pools on the calling thread.
 /// The fifth slice (dimension 1) of APOLLO-MEM-SIBLING-THREAD-SCRATCH.
 pub fn release_dimension_1d_scratch() {
-    plan::release_complex_scratch();
+    scratch::release_complex_scratch();
     bucket::release();
     execute::release_direct_weight_lane_scratch();
 }
@@ -66,7 +66,7 @@ pub fn release_dimension_1d_scratch() {
 #[cfg(test)]
 pub(crate) fn dimension_1d_scratch_capacities() -> (usize, usize) {
     (
-        plan::complex_scratch_capacity(),
+        scratch::complex_scratch_capacity(),
         execute::direct_weight_lane_scratch_capacity(),
     )
 }
@@ -82,6 +82,7 @@ pub(crate) fn array1_from_vec<T>(values: Vec<T>) -> Array1<T> {
 mod bucket;
 mod execute;
 mod plan;
+mod scratch;
 mod storage;
 
 #[cfg(test)]

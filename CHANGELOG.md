@@ -14,6 +14,9 @@
 
 ### Fixed
 
+- #871 accept strided Leto coefficients across the direct type-2 line
+  scheduling threshold. Reject mismatched bin counts before dispatch.
+
 - #870 reject infinite reconstructed periods and keep CPU NUFFT phase
   and gridding coordinates finite at extreme physical scales.
 

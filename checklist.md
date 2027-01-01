@@ -2,6 +2,9 @@
 
 Active targets **apollo-fft 0.35.3** and **apollo-nufft 0.16.2** [patch]
 
+- [x] [patch] #871 verify offset and reversed coefficient storage below,
+  at and above the Hermes threshold with worker scratch release.
+
 - [x] [patch] #870 validate period reconstruction and CPU phase scaling
   across scalar, Hermes and gridded transforms.
 

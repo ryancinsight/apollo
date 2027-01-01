@@ -121,7 +121,11 @@ pub(crate) fn nufft_type2_sample(
         })
 }
 
-/// Exact direct 1D type-2 NUFFT.
+/// Exact direct 1D type-2 NUFFT over the logical Leto coefficients.
+///
+/// # Panics
+///
+/// Panics if the coefficient count differs from the domain size.
 #[must_use]
 pub fn nufft_type2_1d(
     fourier_coeffs: &Array1<Complex64>,
@@ -136,15 +140,19 @@ pub(crate) fn nufft_type2_1d_metres(
     positions: &[f64],
     domain: UniformDomain1D,
 ) -> Vec<Complex64> {
+    assert_eq!(
+        fourier_coeffs.size(),
+        domain.n,
+        "NUFFT coefficient count must match domain size"
+    );
     let mut output = vec![Complex64::new(0.0, 0.0); positions.len()];
     let work_items = positions.len().saturating_mul(fourier_coeffs.size());
     if work_items >= DIRECT_PAR_OP_THRESHOLD {
-        let coeffs = fourier_coeffs
-            .as_slice()
-            .expect("NUFFT direct type-2 Fourier coefficients must be contiguous");
-        let coeff_lanes = interleaved_lanes(coeffs);
-        output.par_mut().enumerate(|index, value| {
-            *value = nufft_type2_sample_hermes(positions[index], coeff_lanes, domain);
+        super::scratch::with_coefficients(fourier_coeffs, |coeffs| {
+            let coeff_lanes = interleaved_lanes(coeffs);
+            output.par_mut().enumerate(|index, value| {
+                *value = nufft_type2_sample_hermes(positions[index], coeff_lanes, domain);
+            });
         });
     } else {
         output.iter_mut().enumerate().for_each(|(index, value)| {
