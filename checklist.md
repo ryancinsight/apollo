@@ -1,7 +1,9 @@
 # Apollo Checklist
 
-Active targets **apollo-fft 0.35.3** and **apollo-nufft 0.16.2** [patch]
+Active targets **apollo-fft 0.35.4** and **apollo-nufft 0.16.2** [patch]
 
+- [x] [patch] #874 Check explicit and Moirai release of real and complex CPU pools.
+- [ ] [patch] #874 Verify allocation and release identity after the provider migration.
 - [x] [patch] #867 check offset and reverse-stride full inverse spectra
   across ranks one through three with logical-size Mnemosyne staging.
 - [x] [patch] #867 exclude upper placeholders on strided split routes.

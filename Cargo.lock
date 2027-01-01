@@ -173,7 +173,7 @@ dependencies = [
 
 [[package]]
 name = "apollo-fft"
-version = "0.35.3"
+version = "0.35.4"
 dependencies = [
  "apollo-bench",
  "apollo-fft-macros",

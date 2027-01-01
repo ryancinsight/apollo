@@ -1,5 +1,10 @@
 # Apollo Backlog
 
+## Worker scratch
+
+- [patch] #874 Verify provider acquisition and release on the published
+  allocator-bound Mnemosyne line after the idle capacity fix.
+
 ## Transform capacity
 
 - [patch] #867 verify the registry FFT 0.35.3 full inverse with the

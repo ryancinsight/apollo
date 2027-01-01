@@ -37,6 +37,17 @@ thread_local! {
     static COMPLEX64_OUTPUT_SCRATCH: ScratchPool<Complex64> = const { ScratchPool::new() };
 }
 
+/// These pools use unbounded borrows, so their idle provision is zero.
+/// Mnemosyne skips any slot still borrowed by a reentrant caller.
+pub(crate) fn release_idle_scratch() {
+    for pool in [&REAL64_INPUT_SCRATCH, &REAL64_OUTPUT_SCRATCH] {
+        pool.with(ScratchPool::release);
+    }
+    for pool in [&COMPLEX64_INPUT_SCRATCH, &COMPLEX64_OUTPUT_SCRATCH] {
+        pool.with(ScratchPool::release);
+    }
+}
+
 macro_rules! impl_cpu_element {
     ($ty:ty, $input:ident, $output:ident) => {
         impl CpuElement for $ty {
