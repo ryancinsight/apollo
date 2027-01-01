@@ -526,7 +526,7 @@ dependencies = [
 
 [[package]]
 name = "apollo-wavelet"
-version = "0.17.0"
+version = "0.17.1"
 dependencies = [
  "aequitas",
  "apollo-bench",
@@ -542,6 +542,8 @@ dependencies = [
  "proptest",
  "serde",
  "thiserror",
+ "tracing",
+ "tracing-subscriber",
 ]
 
 [[package]]

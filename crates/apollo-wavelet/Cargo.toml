@@ -1,6 +1,6 @@
 [package]
 name = "apollo-wavelet"
-version = "0.17.0"
+version = "0.17.1"
 rust-version.workspace = true
 edition = "2021"
 license = "MIT"
@@ -34,6 +34,8 @@ serde = { workspace = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]
+tracing = { version = "0.1.45", default-features = false, features = ["std"] }
+tracing-subscriber = { version = "0.3.24", default-features = false, features = ["fmt"] }
 proptest.workspace = true
 apollo-bench = { path = "../apollo-bench" }
 

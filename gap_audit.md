@@ -1,5 +1,26 @@
 # Apollo gap audit
 
+## Wavelet storage
+
+[patch] At 586082bd a length-eight two-level inverse accepted [3,3]
+instead of [4,2]. A word-width shift panicked in debug. The one-level
+warm typed Haar forward and inverse used three and four host allocations
+respectively. Four of the five synthesis integration tests reproduce these
+failures. The fifth checks unchanged strided D4 values (#834, #835).
+
+Run `cargo nextest run --locked -p apollo-wavelet --test synthesis`. All five
+pass after the change. The counting allocator wraps System on the calling
+thread. Both ordinary warmed typed calls record zero allocations,
+reallocations and frees for each tested depth and storage type. Returned
+owned buffers, cold growth and nested pool exhaustion are outside that claim.
+
+On aarch64-apple-darwin with Rust 1.97.0, build each revision in a separate
+target directory with `cargo bench --locked -p apollo-wavelet --bench dwt_typed_flat_details`.
+Four alternating runs per binary gave median round-trip times of 14.20 to
+9.67 μs for 4096 samples and 53.99 to 39.22 μs for 16384 samples (median of
+run medians). Other checks ran concurrently. These are local observations.
+FFT emitted the pre-existing warnings in #836. #833 tracks provider versions.
+
 ## Local WGPU NUFFT gridding
 
 [Issue #783](https://github.com/ryancinsight/apollo/issues/783) [patch] affects both directions in 1D and 3D at `0aeb9fcf`. The independent endpoint test and nonfinite-input test fail there. The revised public paths pass both tests and the 97-test all-feature NUFFT suite with Metal required. For 1024 modes and 10000 dispersed samples, warm Type-1 falls from 1.982 to 0.370 ms and Type-2 from 0.771 to 0.261 ms. The coordinate plan costs 601372 device bytes. One-shot execution can remain slower than direct. [Design, reproduction, errors, memory and timing limits](crates/apollo-nufft/src/infrastructure/transport/gpu/infrastructure/kernel/gridding/design.md)

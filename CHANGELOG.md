@@ -2,6 +2,16 @@
 
 ## [Unreleased]
 
+## [apollo-wavelet 0.17.1] - Unreleased
+
+### Fixed
+
+- [patch] Reject overflowing level shifts and malformed Leto subbands before inverse DWT execution (#834).
+
+### Changed
+
+- [patch] Borrow DWT samples and reuse Mnemosyne scratch for nonfinal bands. Preserve CPU tap order and the existing represented-storage conversions (#835).
+
 ## [apollo-fft 0.35.1] - 2026-12-30
 
 ### Changed

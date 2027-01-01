@@ -33,7 +33,8 @@ impl DwtCoefficients {
     /// Create DWT coefficient storage from the flat detail buffer.
     ///
     /// # Errors
-    /// `CoefficientShapeMismatch` unless `approximation.len() == len >> levels`
+    /// `CoefficientShapeMismatch` unless `levels < usize::BITS as usize`,
+    /// `approximation.len() == len >> levels`
     /// and `details.len() == len - (len >> levels)` — the two halves of the
     /// telescoping shape the level slices are derived from.
     pub fn new(
@@ -42,7 +43,10 @@ impl DwtCoefficients {
         approximation: Vec<f64>,
         details: Vec<f64>,
     ) -> WaveletResult<Self> {
-        if approximation.len() != len >> levels || details.len() != len - (len >> levels) {
+        if levels >= usize::BITS as usize
+            || approximation.len() != len >> levels
+            || details.len() != len - (len >> levels)
+        {
             return Err(WaveletError::CoefficientShapeMismatch);
         }
         Ok(Self {
