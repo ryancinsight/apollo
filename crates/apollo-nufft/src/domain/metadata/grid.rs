@@ -42,12 +42,29 @@ pub struct UniformDomain1D {
     pub(crate) dx: Length<f64>,
 }
 
+/// Validate the same physical displacement returned by the descriptor.
+fn check_period(
+    field: &'static str,
+    n: usize,
+    step: Length<f64>,
+) -> Result<(), NufftMetadataError> {
+    let period = uniform_displacement(n as f64, step);
+    if !period.as_base().is_finite() {
+        return Err(NufftMetadataError::validation(
+            field,
+            step.as_base(),
+            "period must be finite",
+        ));
+    }
+    Ok(())
+}
+
 impl UniformDomain1D {
     /// Create a validated 1D uniform domain descriptor.
     ///
     /// # Errors
     ///
-    /// Returns an error for an empty domain or a nonpositive or nonfinite step.
+    /// Returns an error for an empty domain, invalid spacing or a nonfinite period.
     pub fn new(n: usize, dx: Length<f64>) -> Result<Self, NufftMetadataError> {
         let step = *dx.as_base();
         if n == 0 {
@@ -60,6 +77,7 @@ impl UniformDomain1D {
                 "must be finite and > 0",
             ));
         }
+        check_period("dx", n, dx)?;
         Ok(Self { n, dx })
     }
 
@@ -156,7 +174,7 @@ impl UniformGrid3D {
     ///
     /// # Errors
     ///
-    /// Returns an error for an empty axis, invalid spacing or unrepresentable volume.
+    /// Returns an error for an empty axis, invalid spacing, nonfinite period or unrepresentable volume.
     pub fn new(shape: GridShape, spacing: AxisSpacing) -> Result<Self, NufftMetadataError> {
         let dx = *spacing.x.as_base();
         let dy = *spacing.y.as_base();
@@ -179,6 +197,9 @@ impl UniformGrid3D {
                 ));
             }
         }
+        check_period("dx", shape.x, spacing.x)?;
+        check_period("dy", shape.y, spacing.y)?;
+        check_period("dz", shape.z, spacing.z)?;
         // Preserve NUFFT field diagnostics above. Delegate element-count
         // admission to the same descriptor used by dense FFT plans.
         apollo_fft::Shape3D::new(shape.x, shape.y, shape.z).map_err(|error| {

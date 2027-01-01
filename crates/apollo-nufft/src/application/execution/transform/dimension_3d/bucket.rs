@@ -111,9 +111,9 @@ fn index_positions_by_bucket_3d<T, F>(
                         let x_mod = x.rem_euclid(lx);
                         let y_mod = y.rem_euclid(ly);
                         let z_mod = z.rem_euclid(lz);
-                        let ix = ((x_mod * sx).floor() as usize).min(bx - 1);
-                        let iy = ((y_mod * sy).floor() as usize).min(by - 1);
-                        let iz = ((z_mod * sz).floor() as usize).min(bz - 1);
+                        let ix = super::super::phase::bucket(bx, x_mod, lx, sx);
+                        let iy = super::super::phase::bucket(by, y_mod, ly, sy);
+                        let iz = super::super::phase::bucket(bz, z_mod, lz, sz);
                         let bucket = (ix * by + iy) * bz + iz;
                         project(index, x_mod, y_mod, z_mod, bucket)
                     }))

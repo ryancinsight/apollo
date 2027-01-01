@@ -111,12 +111,11 @@ fn hermes_type1_coefficients_match_scalar_formula_at_threshold() {
         .map(|index| Complex64::new((index as f64 * 0.125).sin(), (index as f64 * 0.25).cos()))
         .collect::<Vec<_>>();
     let value_lanes = interleaved_lanes(&values);
-    let two_pi_over_l = 2.0 * PI / domain.length_base();
+    let phase = super::super::phase::Phase::new(domain.length_base());
 
     for k in [0usize, 1, 17, 64, 96, 127] {
-        let actual =
-            nufft_type1_coefficient_hermes(k, &positions, value_lanes, domain.n, two_pi_over_l);
-        let expected = nufft_type1_coefficient(k, &positions, &values, domain.n, two_pi_over_l);
+        let actual = nufft_type1_coefficient_hermes(k, &positions, value_lanes, domain.n, phase);
+        let expected = nufft_type1_coefficient(k, &positions, &values, domain.n, phase);
 
         assert_abs_diff_eq!(actual.re, expected.re, epsilon = 1.0e-10);
         assert_abs_diff_eq!(actual.im, expected.im, epsilon = 1.0e-10);
@@ -156,7 +155,12 @@ fn direct_weight_lanes_match_type1_and_type2_phasors() {
     let two_pi_over_l = 2.0 * PI / domain.length_base();
     let k_signed = fft_signed_index(13, domain.n);
 
-    fill_type1_weight_lanes(&mut lanes, &positions, k_signed, two_pi_over_l);
+    fill_type1_weight_lanes(
+        &mut lanes,
+        &positions,
+        k_signed,
+        super::super::phase::Phase::new(domain.length_base()),
+    );
     for (index, x) in positions.iter().enumerate() {
         let angle = -two_pi_over_l * k_signed as f64 * x;
         assert_eq!(lanes[index * 2].to_bits(), angle.cos().to_bits());

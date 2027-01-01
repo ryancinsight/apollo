@@ -1,5 +1,26 @@
 # Apollo gap audit
 
+## #871 Direct line storage [patch]
+
+At 69a218a5 a reversed stride-two spectrum panicked on the 16,384th
+product. A three-bin input for a four-bin domain passed silently.
+Dense coefficients remain borrowed. For parallel evaluation the caller
+gathers strided bins into the same Mnemosyne pool as planned lines and
+holds the lease until Moirai joins all readers. Each warmed call made
+one calling-thread allocation for its output. This measure excludes
+worker-local allocations and cold pool growth.
+
+## #870 Periodic NUFFT coordinates [patch]
+
+At 41205a8a a positive step could reconstruct an infinite period, and
+direct singleton DC and quarter-turn probes produced NaN. A separate
+fast-path comparison failed when oversampled coordinates overflowed.
+Use the same Gaia displacement for admission and period queries.
+Direct phases reduce whole turns when needed. Gridding divides before
+scaling if the intermediate product overflows. The CPU checks include
+the minimum positive binary64 step and the last finite power-of-two
+subdivision of MAX. No GPU execution is implied.
+
 ## #867 Owned full inverse staging [patch]
 
 At e5acb17e a reversed three-bin Leto line panicked on a contiguity

@@ -38,7 +38,11 @@ pub(super) fn with_sorted<A, B>(
             for (i, (&x, slot)) in positions.iter().zip(records.iter_mut()).enumerate() {
                 let wrapped = x.rem_euclid(length);
                 let (a, b) = project(i, wrapped);
-                *slot = (a, b, ((wrapped * scale).floor() as usize).min(buckets - 1));
+                *slot = (
+                    a,
+                    b,
+                    super::super::phase::bucket(buckets, wrapped, length, scale),
+                );
             }
             records.sort_unstable_by_key(|r| r.2);
             consume(records);
