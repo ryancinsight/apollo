@@ -2,12 +2,15 @@
 
 ## Transform capacity
 
+- [patch] #867 verify the registry FFT 0.35.3 full inverse with the
+  CFDrs spectral subrange probe before changing the consumer minimum.
+
 - [patch] #865 require distinct physical elements for writable NUFFT volumes.
 
 - [patch] #864 preserve offset and strided Leto destinations in typed volumes.
 
 - [patch] #858, #859 validate dense counts and NUFFT wire metadata. Verify
-  FFT 0.35.2 before NUFFT 0.16.1 in a registry-only consumer.
+  FFT 0.35.3 before NUFFT 0.16.2 in a registry-only consumer.
 - [patch] #860 CPU plans check expanded layouts and lease Mnemosyne scratch.
   Verify registry consumption of 0.16.2 after the prerequisite FFT release.
 - [arch] Track public result storage and GPU ownership in Atlas #1050.

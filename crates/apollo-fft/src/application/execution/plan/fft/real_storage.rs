@@ -21,6 +21,7 @@ mod expand;
 pub(super) mod fill;
 pub(crate) mod half_plane;
 pub(crate) mod half_volume;
+mod owned;
 mod precise;
 mod reduced;
 mod split;
@@ -67,9 +68,7 @@ where
         plan: &FftPlan1D<Self::PlanScalar>,
         input: &Array1<Complex<Self::PlanScalar>>,
     ) -> Array1<Self> {
-        let mut scratch = input.clone();
-        plan.inverse_complex_inplace(&mut scratch);
-        scratch.mapv(Self::from_spectrum)
+        Array1::from(owned::line::<Self>(plan, input.view()))
     }
     /// Forward 1D transform into caller-owned spectrum storage.
     fn forward_1d_into(
@@ -210,9 +209,8 @@ where
         plan: &FftPlan1D<Self::PlanScalar>,
         input: &[Complex<Self::PlanScalar>],
     ) -> Vec<Self> {
-        let mut scratch = input.to_owned();
-        plan.inverse_complex_slice_inplace(&mut scratch);
-        scratch.into_iter().map(Self::from_spectrum).collect()
+        let layout = leto::Layout::c_contiguous([input.len()]).expect("valid slice length");
+        owned::line::<Self>(plan, leto::ArrayView1::new(layout, input))
     }
     /// Forward 1D transform into caller-owned spectrum storage using a
     /// compile-time-known length and zero-sized static plan.
@@ -254,9 +252,10 @@ where
     where
         Complex<Self::PlanScalar>: PlanScratch,
     {
-        let mut out = input.clone();
-        plan.inverse_complex_inplace(&mut out);
-        out.mapv(Self::from_spectrum)
+        let (x, y) = plan.dimensions();
+        owned::field::<Self, 2>([x, y], input.view(), |view| {
+            plan.inverse_complex_leto_inplace(view)
+        })
     }
     /// Forward 2D transform into caller-owned spectrum storage.
     fn forward_2d_into(
@@ -385,9 +384,10 @@ where
     where
         Complex<Self::PlanScalar>: PlanScratch,
     {
-        let mut out = input.clone();
-        plan.inverse_complex_inplace(&mut out);
-        out.mapv(Self::from_spectrum)
+        let (x, y, z) = plan.dimensions();
+        owned::field::<Self, 3>([x, y, z], input.view(), |view| {
+            plan.inverse_complex_leto_inplace(view)
+        })
     }
     /// Forward 3D transform into caller-owned spectrum storage.
     fn forward_3d_into(

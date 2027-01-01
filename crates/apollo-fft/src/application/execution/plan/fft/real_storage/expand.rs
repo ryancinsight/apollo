@@ -157,6 +157,17 @@ pub(super) fn pack_lanes<C: Copy + Send + Sync>(
     });
 }
 
+/// Pack only logical frequencies 0..=Nyquist for each strided lane.
+/// Outer axes are flattened in C order, independently of physical strides.
+#[inline]
+pub(super) fn gather_lower<C>(half: &mut [C], depth: usize, read: impl Fn(usize, usize) -> C) {
+    for (lane, bins) in half.chunks_exact_mut(depth).enumerate() {
+        for (k, bin) in bins.iter_mut().enumerate() {
+            *bin = read(lane, k);
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::{fresh_expanded, pack_lanes, pack_lanes_in_place};

@@ -1,6 +1,11 @@
 # Apollo Checklist
 
-Active targets **apollo-fft 0.35.2** and **apollo-nufft 0.16.2** [patch]
+Active targets **apollo-fft 0.35.3** and **apollo-nufft 0.16.2** [patch]
+
+- [x] [patch] #867 check offset and reverse-stride full inverse spectra
+  across ranks one through three with logical-size Mnemosyne staging.
+- [x] [patch] #867 exclude upper placeholders on strided split routes.
+- [ ] [patch] Verify the reduced allocation count in a registry-only consumer.
 
 - [x] [patch] #865 reject overlapping grids before changing scratch, weights or output.
 

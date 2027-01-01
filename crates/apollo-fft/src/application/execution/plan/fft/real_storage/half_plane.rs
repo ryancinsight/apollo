@@ -357,8 +357,8 @@ where
 /// plane: the lower bins are packed into the rank-one staging role, so the
 /// call allocates exactly its returned plane.
 ///
-/// Returns `None` where the split does not admit `ny` or `input` is not a
-/// C-contiguous array of the plan's shape.
+/// Returns `None` where the split does not admit `ny` or the input shape differs
+/// from the plan. Strides do not affect split eligibility.
 pub(crate) fn inverse_owned_via_split<T>(
     plan: &FftPlan2D<T::PlanScalar>,
     input: &Array2<Complex<T::PlanScalar>>,
@@ -372,7 +372,7 @@ where
     if !T::real_split_applies(ny) || input.shape() != [nx, ny] {
         return None;
     }
-    let full = input.as_slice()?;
+
     let mut output = Array2::from_elem([nx, ny], T::from_spectrum(Complex::default()));
     let values = output
         .as_slice_mut()
@@ -380,7 +380,11 @@ where
     // The rank-one staging role is free here for the reason `with_staged_half`
     // gives, and the inverse borrows nothing of it beyond the pack.
     with_view_staging::<Complex<T::PlanScalar>, 1, _>(nx * depth, |half| {
-        expand::pack_lanes(full, half, ny, depth);
+        if let Some(full) = input.as_slice() {
+            expand::pack_lanes(full, half, ny, depth);
+        } else {
+            expand::gather_lower(half, depth, |lane, k| input[[lane, k]]);
+        }
         inverse_half(plan, half, values);
     });
     Some(output)

@@ -27,6 +27,7 @@
 
 mod forward;
 mod inverse;
+mod logical;
 mod plane;
 mod static_forms;
 mod volume;

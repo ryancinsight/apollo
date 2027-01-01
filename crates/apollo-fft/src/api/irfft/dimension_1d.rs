@@ -36,18 +36,18 @@ where
 
 /// [`inverse_via_split`] over a borrowed spectrum: the lower half is copied
 /// into the rank-one staging role, so the caller pays no allocation for it.
-fn inverse_via_split_staged<T>(spectrum: &[Complex<T::PlanScalar>], out: &mut [T]) -> bool
+fn inverse_via_split_staged<T>(
+    out: &mut [T],
+    pack: impl FnOnce(&mut [Complex<T::PlanScalar>]),
+) -> bool
 where
     T: RealFftData + PlanCacheProvider,
     Complex<T::PlanScalar>: PlanScratch,
     <T as RealFftData>::PlanScalar: PlanCacheProvider,
 {
     let n = out.len();
-    if !T::real_split_applies(n) || spectrum.len() <= n / 2 {
-        return false;
-    }
     with_view_staging::<Complex<T::PlanScalar>, 1, _>(n / 2 + 1, |half| {
-        half.copy_from_slice(&spectrum[..=n / 2]);
+        pack(half);
         inverse_via_split::<T>(half, out)
     })
 }
@@ -72,9 +72,18 @@ where
     <T as RealFftData>::PlanScalar: PlanCacheProvider,
 {
     let n = field_hat.size();
-    if let Some(bins) = field_hat.as_slice().filter(|_| T::real_split_applies(n)) {
+    if T::real_split_applies(n) {
         let mut out = zero_signal::<T>(n);
-        if inverse_via_split_staged::<T>(bins, &mut out) {
+        let ran = inverse_via_split_staged::<T>(&mut out, |half| {
+            if let Some(bins) = field_hat.as_slice() {
+                half.copy_from_slice(&bins[..=n / 2]);
+            } else {
+                for (bin, value) in half.iter_mut().zip(field_hat.iter()) {
+                    *bin = *value;
+                }
+            }
+        });
+        if ran {
             return Array1::from(out);
         }
     }
@@ -200,7 +209,8 @@ where
     let n = spectrum.len();
     if T::real_split_applies(n) {
         let mut out = zero_signal::<T>(n);
-        if inverse_via_split_staged::<T>(spectrum, &mut out) {
+        if inverse_via_split_staged::<T>(&mut out, |half| half.copy_from_slice(&spectrum[..=n / 2]))
+        {
             return out;
         }
     }
