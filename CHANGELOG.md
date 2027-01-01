@@ -2,6 +2,13 @@
 
 ## [Unreleased]
 
+## [apollo-stft 0.17.2] - Unreleased
+
+### Changed
+
+- [patch] Check inverse overlap weights without allocating an edge vector
+  or evaluating overlapping edge samples twice (#845).
+
 ## [apollo-wavelet 0.17.3] - Unreleased
 
 ### Fixed

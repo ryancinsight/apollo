@@ -1,5 +1,10 @@
 # Apollo Backlog
 
+## Inverse STFT storage
+
+- [x] [patch] Remove edge-weight storage on CPU and GPU admission (#845).
+- [ ] [patch] Audit persistent GPU staging and peak ordering under ryancinsight/atlas#1050.
+
 ## Device verification
 
 - [x] [patch] Reject missing mandatory STFT and Wavelet devices (#842).

@@ -1,6 +1,12 @@
 # Apollo Checklist
 
-Active sprint target `apollo-wavelet 0.17.3` and `apollo-stft 0.17.1` [patch]
+Active sprint target `apollo-stft 0.17.2` [patch]
+
+- [x] [patch] Check allocation and exact threshold neighbors through inverse_into (#845).
+- [x] [patch] Compare edge checks against full frame scattering for every hop at lengths seven and eight.
+- [ ] [patch] Verify hosted CI and fresh registry consumers after integration.
+
+Previous sprint target `apollo-wavelet 0.17.3` and `apollo-stft 0.17.1` [patch]
 
 - [x] [patch] Check optional absence, mandatory rejection and real Metal execution (#842).
 - [ ] [patch] Verify hosted Linux Mesa execution and packaged tests after integration.

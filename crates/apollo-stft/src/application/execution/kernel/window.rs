@@ -118,12 +118,19 @@ pub(crate) fn wola_weights_defined(window: &[f64], hop: usize, signal_len: usize
             .sum()
     };
     let reach = (half + hop + 1).min(signal_len);
-    let edges: Vec<f64> = (0..reach)
-        .chain(signal_len - reach..signal_len)
+    // The two edge ranges can overlap. Their union has the same extrema
+    // with each sample visited once. For finite coefficients each weight
+    // is a sum of nonnegative squares (possibly +∞ on overflow), so
+    // ∀w, w > ε max(w) iff min(w) > ε max(w). This strict test also
+    // rejects an overflowing maximum. No per-sample storage is needed.
+    let right = (signal_len - reach).max(reach);
+    let (smallest, largest) = (0..reach)
+        .chain(right..signal_len)
         .map(weight)
-        .collect();
-    let largest = edges.iter().fold(0.0f64, |m, &w| m.max(w));
-    largest > 0.0 && edges.iter().all(|&w| w > f64::EPSILON * largest)
+        .fold((f64::INFINITY, 0.0_f64), |(low, high), w| {
+            (low.min(w), high.max(w))
+        });
+    largest > 0.0 && smallest > f64::EPSILON * largest
 }
 
 #[cfg(test)]
