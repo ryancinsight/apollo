@@ -15,12 +15,10 @@ use serde::{Deserialize, Serialize};
 /// let _swapped = StftPlan::new(hop, frame);
 /// ```
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[repr(transparent)]
 pub struct FrameLength(NonZeroUsize);
 
 /// Hop length in samples. Distinct from [`FrameLength`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[repr(transparent)]
 pub struct HopLength(NonZeroUsize);
 
 impl FrameLength {

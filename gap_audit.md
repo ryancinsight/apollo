@@ -3,7 +3,10 @@
 ## Positive serialized geometry (#853)
 
 [patch] At f8dba610 deserializing 0 produced FrameLength(0), bypassing
-the constructor. Both count types now store NonZeroUsize. Positive JSON
+the constructor. Both count types now store NonZeroUsize.
+The existing public types retain their Rust layout contract. Adding a
+transparent ABI guarantee would require a minor release under the
+SemVer gate. Positive JSON
 counts keep their integer representation. The metadata invariant concerns
 positivity only. Plan construction still owns the hop limit.
 
