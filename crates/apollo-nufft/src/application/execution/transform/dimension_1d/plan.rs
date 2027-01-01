@@ -1,6 +1,7 @@
 //! 1D NUFFT plan construction and gridded type-1/type-2 evaluation.
 
 use super::bucket::{with_sorted, POINTS, POSITIONS};
+use super::scratch::COMPLEX_SCRATCH_POOL;
 use super::{array1_from_vec, write_typed_output, NufftComplexStorage};
 use crate::domain::metadata::base_view::{metre_displacements, metre_values};
 use crate::domain::metadata::grid::UniformDomain1D;
@@ -9,21 +10,7 @@ use aequitas::systems::si::quantities::Length;
 use apollo_fft::{ApolloError, ApolloResult, CpuStorage, FftPlan1D, PrecisionProfile, Shape1D};
 use eunomia::Complex64;
 use leto::Array1;
-use mnemosyne::scratch::ScratchPool;
 use std::f64::consts::PI;
-
-thread_local! {
-    static COMPLEX_SCRATCH_POOL: ScratchPool<Complex64> = const { ScratchPool::new() };
-}
-
-pub(super) fn release_complex_scratch() {
-    COMPLEX_SCRATCH_POOL.with(|pool| pool.release());
-}
-
-#[cfg(test)]
-pub(super) fn complex_scratch_capacity() -> usize {
-    COMPLEX_SCRATCH_POOL.with(|pool| pool.capacity())
-}
 
 /// Reusable 1D NUFFT plan using Kaiser-Bessel spreading.
 pub struct NufftPlan1D {

@@ -1,4 +1,5 @@
 //! Verify repeated public calls on owned_forward warm worker without including tracing in counts.
+mod direct_line;
 use super::allocations::count_allocations;
 use crate::{NufftPlan1D, UniformDomain1D};
 use aequitas::systems::si::quantities::Length;

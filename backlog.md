@@ -2,6 +2,9 @@
 
 ## Transform capacity
 
+- [patch] #871 repeat the strided direct line check with the published
+  NUFFT cohort and verify scratch release in a downstream worker.
+
 - [patch] #870 verify the packaged NUFFT with CFDrs #898. Audit WGPU
   coordinate conversion separately at device precision.
 
