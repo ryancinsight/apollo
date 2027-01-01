@@ -48,6 +48,8 @@
 //! A real tone appears at bin `b` and, as its image, at `N − b`; listing both
 //! would subtract the tone from its own image, so the pair is refused.
 
+mod order;
+
 use core::num::NonZeroUsize;
 
 use eunomia::{Complex, RealField};
@@ -191,33 +193,26 @@ pub fn estimate_peaks<T: RealField>(
         }
     }
     let frame = Frame::new(len);
-    let mut order: Vec<usize> = (0..peaks.len()).collect();
-    // Strongest first. Widening a magnitude to f64 is exact for both scalars
-    // and gives the total order a sort requires.
-    let strength = |i: usize| spectrum[peaks[i]].norm().to_f64();
-    order.sort_by(|&a, &b| {
-        strength(b)
-            .total_cmp(&strength(a))
-            .then_with(|| peaks[a].cmp(&peaks[b]))
-    });
     let mut estimates: Vec<Option<PeakEstimate<T>>> = vec![None; peaks.len()];
-    for _ in 0..rounds.get() {
-        for &i in &order {
-            let read = |bin: usize| {
-                let position = Frame::<T>::index(bin);
-                order
-                    .iter()
-                    .copied()
-                    .filter(|&j| j != i)
-                    .filter_map(|j| estimates[j].as_ref())
-                    .fold(spectrum[bin], |residual, tone| {
-                        residual - frame.contribution(tone, position)
-                    })
-            };
-            let estimate = frame.estimate(&read, peaks[i]);
-            estimates[i] = estimate;
+    order::with_strongest_first(spectrum, peaks, |order| {
+        for _ in 0..rounds.get() {
+            for &i in order {
+                let read = |bin: usize| {
+                    let position = Frame::<T>::index(bin);
+                    order
+                        .iter()
+                        .copied()
+                        .filter(|&j| j != i)
+                        .filter_map(|j| estimates[j].as_ref())
+                        .fold(spectrum[bin], |residual, tone| {
+                            residual - frame.contribution(tone, position)
+                        })
+                };
+                let estimate = frame.estimate(&read, peaks[i]);
+                estimates[i] = estimate;
+            }
         }
-    }
+    });
     Ok(estimates)
 }
 

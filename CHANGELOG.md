@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+## [apollo-stft 0.17.4] - Unreleased
+
+### Changed
+
+- [patch] Reuse Mnemosyne indices and sort validated peaks in place (#846).
+
 ## [apollo-stft 0.17.3] - Unreleased
 
 ### Changed
