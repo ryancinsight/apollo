@@ -40,6 +40,10 @@ both extrema in one pass over the edge ranges with constant storage.
 
 ## Sub-bin Peak Estimation
 
+Peak estimation reuses thread-local Mnemosyne index storage. It processes
+equal strengths in ascending bin order and returns a separately owned
+vector in caller order. Empty and single-bin requests need no sorting.
+
 `estimate_peaks` reads the frequency, amplitude and phase of each tone at a
 set of peak bins of a frame's rectangular-window DFT, below bin resolution
 (ADR 0066, `docs/adr/0066-sub-bin-peak-estimation.md`): the three-bin complex

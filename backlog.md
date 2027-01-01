@@ -8,7 +8,7 @@
 ## Inverse STFT storage
 
 - [x] [patch] Remove edge-weight storage on CPU and GPU admission (#845).
-- [ ] [patch] Move peak ordering scratch to Mnemosyne (#846).
+- [x] [patch] Move peak ordering scratch to Mnemosyne (#846).
 
 ## Device verification
 

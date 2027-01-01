@@ -1,6 +1,12 @@
 # Apollo Checklist
 
-Active sprint target `apollo-stft 0.17.3` [patch]
+Active sprint target `apollo-stft 0.17.4` [patch]
+
+- [x] [patch] Check tie ordering, reordering, repeated passes and validation.
+- [x] [patch] Verify owned-only warm allocations through 1,024 peaks (#846).
+- [ ] [patch] Verify integrated CI and fresh registry consumers.
+
+Previous sprint target `apollo-stft 0.17.3` [patch]
 
 - [x] [patch] Verify both Mnemosyne readback owners across changing inputs (#847).
 - [x] [patch] Compare both lanes of each uploaded bin with the caller's bits.

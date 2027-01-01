@@ -2,21 +2,9 @@
 use apollo_stft::{FrameLength, HopLength, StftError, StftPlan};
 use eunomia::Complex64;
 use leto::Array1;
-use mnemosyne::counting::{measure, CountingAllocator};
-use std::alloc::System;
-
-#[global_allocator]
-static HOST: CountingAllocator<System> = CountingAllocator::new(System);
-
-fn trace() -> tracing::subscriber::DefaultGuard {
-    tracing::subscriber::set_default(
-        tracing_subscriber::fmt()
-            .without_time()
-            .with_test_writer()
-            .with_span_events(tracing_subscriber::fmt::format::FmtSpan::FULL)
-            .finish(),
-    )
-}
+use mnemosyne::counting::measure;
+mod support;
+use support::trace;
 
 #[test]
 fn inverse_checks_the_strict_weight_floor_without_temporary_storage() {

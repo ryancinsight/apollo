@@ -1,5 +1,13 @@
 # Apollo gap audit
 
+## Peak ordering (#846)
+
+[patch] At 9c5cfe81 a warm four-bin request allocated 160 bytes for
+128 bytes of returned estimates. The ordering permutation now uses
+Mnemosyne scratch and the warm request allocates only those 128 bytes.
+The result also holds for a 1,024-bin permutation. Initial pool growth,
+nested exhaustion and the owned return vector remain outside scratch reuse.
+
 ## Buffered STFT uploads (#847)
 
 [patch] At faa9bae9 a workspace retained three host arrays. The inverse
