@@ -2,6 +2,13 @@
 
 ## [Unreleased]
 
+## [apollo-fft 0.35.3] - Unreleased
+
+### Fixed
+
+- #867 handle reversed real inverse spectra and avoid cloning unused
+  backing storage in the one-, two- and three-dimensional CPU paths.
+
 ## [apollo-nufft 0.16.2] - Unreleased
 
 ### Fixed

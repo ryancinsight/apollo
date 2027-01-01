@@ -1,5 +1,16 @@
 # Apollo gap audit
 
+## #867 Owned full inverse staging [patch]
+
+At e5acb17e a reversed three-bin Leto line panicked on a contiguity
+requirement. The other five offset and reversed cases across three ranks
+allocated twice after warm-up. A 4,096-element backing makes a three-bin
+clone cost 65,536 bytes in CFDrs before the real result. The plan now
+assigns only logical bins into a scoped worker lease. The transform of
+a unit spectrum plus an origin bin of weight N yields one everywhere
+plus an origin impulse. The six probes verify this result, unchanged
+input and one allocation. These counts exclude cold pool growth.
+
 ## #860 CPU NUFFT storage [patch]
 
 On 25dfd09f the typed forward path accepted eight planes sharing one
