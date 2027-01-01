@@ -1,5 +1,25 @@
 # Apollo gap audit
 
+## Mandatory adapter admission
+
+[patch] At 94be4b3b, selecting DX12 on macOS with
+`HEPHAESTUS_WGPU_REQUIRE_DEVICE=1` let both the STFT forward comparison
+and the Wavelet typed Leto round trip return before executing. Each
+reported success. The Ubuntu Mesa job also omitted Wavelet.
+
+Only optional verification may return early on adapter absence. Other
+device errors remain fatal. The Linux regression requests DX12, checks
+that optional discovery succeeds, then requires the specific acquisition
+failure and one failing test per package. The next step uses Vulkan.
+Production discovery semantics are unchanged.
+
+On arm64 macOS both absence checks pass. With Metal mandatory all 132
+STFT and Wavelet cases pass, including the typed Leto and strided paths.
+The default suites pass 82 cases. A separate local trial with a single
+Mnemosyne Memory 0.18.0-alpha.2 identity passes the same 132 cases.
+That trial uses unpublished provider sources. Track provider resolution
+in #833 and remaining acquisition sites in #843.
+
 ## Continuous wavelet storage
 
 [patch] On d68a0791, with test overflow checks disabled, four public

@@ -2,6 +2,19 @@
 
 ## [Unreleased]
 
+## [apollo-wavelet 0.17.3] - Unreleased
+
+### Fixed
+
+- [patch] Require a usable adapter in mandatory WGPU verification, including
+  Leto transfer tests. Include Wavelet in the Mesa job (#842).
+
+## [apollo-stft 0.17.1] - Unreleased
+
+### Fixed
+
+- [patch] Fail mandatory WGPU tests when no adapter is available (#842).
+
 ## [apollo-wavelet 0.17.2] - Unreleased
 
 ### Fixed

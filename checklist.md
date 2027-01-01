@@ -1,6 +1,11 @@
 # Apollo Checklist
 
-Active sprint target `apollo-wavelet 0.17.2` [patch]
+Active sprint target `apollo-wavelet 0.17.3` and `apollo-stft 0.17.1` [patch]
+
+- [x] [patch] Check optional absence, mandatory rejection and real Metal execution (#842).
+- [ ] [patch] Verify hosted Linux Mesa execution and packaged tests after integration.
+
+Prerequisite target `apollo-wavelet 0.17.2` [patch]
 
 - [x] [patch] Verify reversed strides, untouched padding, rejected aliases, FFT size boundaries and warm allocation counts in both CWT paths.
 - [ ] [patch] Check integration after #837, hosted gates and the registry archive.
