@@ -10,21 +10,36 @@ use super::support::backend;
 use crate::infrastructure::transport::gpu::infrastructure::buffers::StftGpuBuffers;
 use crate::infrastructure::transport::gpu::{FramePlan, FramedExecution, StftWgpuBackend};
 
-fn host_storage_identity(buffers: &StftGpuBuffers) -> [(*const (), usize); 3] {
-    [
-        (
-            buffers.forward_host.as_ptr().cast::<()>(),
-            buffers.forward_host.capacity(),
-        ),
-        (
-            buffers.spectrum_host.as_ptr().cast::<()>(),
-            buffers.spectrum_host.capacity(),
-        ),
-        (
-            buffers.inverse_host.as_ptr().cast::<()>(),
-            buffers.inverse_host.capacity(),
-        ),
-    ]
+fn host_storage_identity(buffers: &StftGpuBuffers) -> [(*const (), usize); 2] {
+    fn identity<T>(owner: &leto::MnemosyneStorage<T>) -> (*const (), usize) {
+        use leto::Storage;
+        (owner.as_slice().as_ptr().cast(), owner.len())
+    }
+    // Exhaustive by design. Any additional retained buffer must be
+    // classified here before the ownership regression compiles.
+    let StftGpuBuffers {
+        frame_count: _,
+        frame_len: _,
+        signal_len: _,
+        hop_len: _,
+        signal: _,
+        spectrum: _,
+        real_scratch: _,
+        imaginary_scratch: _,
+        forward_output: _,
+        frame_data: _,
+        reconstructed: _,
+        forward_host,
+        inverse_host,
+        forward_fft: _,
+        inverse_fft: _,
+        forward_pack: _,
+        forward_interleave: _,
+        inverse_deinterleave: _,
+        inverse_window: _,
+        overlap_add: _,
+    } = buffers;
+    [identity(forward_host), identity(inverse_host)]
 }
 
 #[test]
@@ -332,6 +347,16 @@ fn assert_two_input_reuse(
     ));
     let mut buffers = backend.make_buffers(&plan, signal_len).expect("buffers");
     let retained_host_storage = host_storage_identity(&buffers);
+    assert_eq!(
+        retained_host_storage,
+        [
+            (
+                buffers.fwd_output().as_ptr().cast(),
+                reference_frame_count(signal_len, hop_len) * frame_len
+            ),
+            (buffers.inv_output().as_ptr().cast(), signal_len),
+        ]
+    );
     let first_signal = (0..signal_len)
         .map(|index| (index as f32 * 0.23).sin() - 0.01 * index as f32)
         .collect::<Vec<_>>();
@@ -396,4 +421,43 @@ fn retained_selected_axis_buffers_replace_every_input() {
     };
     assert_two_input_reuse(&backend, 8, 4, 17);
     assert_two_input_reuse(&backend, 6, 3, 14);
+}
+
+#[test]
+fn inverse_upload_preserves_interleaved_lanes() {
+    use hephaestus_core::ComputeDevice;
+    let _trace = tracing::subscriber::set_default(
+        tracing_subscriber::fmt()
+            .with_test_writer()
+            .with_span_events(tracing_subscriber::fmt::format::FmtSpan::FULL)
+            .finish(),
+    );
+    let Some(backend) = backend() else { return };
+    let (plan, mut buffers, input) = tracing::info_span!("arrange").in_scope(|| {
+        let plan = StftWgpuPlan::new(FramePlan::new(
+            crate::FrameLength::new(8).expect("frame"),
+            crate::HopLength::new(4).expect("hop"),
+        ));
+        let buffers = backend.make_buffers(&plan, 17).expect("buffers");
+        let mut input = spectrum(reference_frame_count(17, 4), 8, 1);
+        input[0] = Complex32::new(-0.0, 0.0);
+        input[1] = Complex32::new(f32::from_bits(1), -2.25);
+        (plan, buffers, input)
+    });
+    let lanes = tracing::info_span!("act").in_scope(|| {
+        backend
+            .execute_inverse_with_buffers(&plan, &input, 17, &mut buffers)
+            .expect("inverse");
+        let mut lanes = vec![f32::NAN; 2 * input.len()];
+        backend
+            .device()
+            .download(&buffers.spectrum, &mut lanes)
+            .expect("read back the uploaded spectrum");
+        lanes
+    });
+    let _assert = tracing::info_span!("assert").entered();
+    for (lane, value) in lanes.chunks_exact(2).zip(&input) {
+        assert_eq!(lane[0].to_bits(), value.re.to_bits());
+        assert_eq!(lane[1].to_bits(), value.im.to_bits());
+    }
 }

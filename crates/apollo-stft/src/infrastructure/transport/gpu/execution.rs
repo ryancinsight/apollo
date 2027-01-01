@@ -245,7 +245,7 @@ impl FramedExecution for StftWgpuBackend {
         if plan.payload().frame_len() != buffers.frame_len()
             || plan.payload().hop_len() != buffers.hop_len()
             || signal.len() != buffers.signal_len()
-            || expected_output != buffers.forward_host.len()
+            || expected_output != buffers.fwd_output().len()
         {
             return Err(WgpuError::InvalidPlan {
                 message: "buffer geometry does not match the forward STFT plan and signal"

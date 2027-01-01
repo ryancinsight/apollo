@@ -3,13 +3,13 @@
 use apollo_fft::{
     FftDirection, FftOperands, FftOps, WgpuError, WgpuFftOps, WgpuPreparedFft, WgpuResult,
 };
-use eunomia::layout::cast_slice;
+use eunomia::Complex32;
 use hephaestus_core::{ComputeDevice, GroupedBinding, GroupedKernelDevice, StridedView};
 use hephaestus_wgpu::{WgpuBoundGroupedDispatch, WgpuBuffer, WgpuDevice};
-use leto::Layout;
+use leto::{Layout, MnemosyneStorage, Storage};
 
 use super::kernel::{
-    dimension, fft_grid, ola_grid, ComplexPod, ForwardInterleaveKernel, ForwardPackKernel,
+    dimension, fft_grid, ola_grid, ForwardInterleaveKernel, ForwardPackKernel,
     InverseDeinterleaveKernel, InverseWindowKernel, OverlapAddKernel, StftParams,
 };
 
@@ -27,12 +27,11 @@ pub struct StftGpuBuffers {
     pub(crate) spectrum: WgpuBuffer<f32>,
     pub(crate) real_scratch: WgpuBuffer<f32>,
     pub(crate) imaginary_scratch: WgpuBuffer<f32>,
-    pub(crate) forward_output: WgpuBuffer<ComplexPod>,
+    pub(crate) forward_output: WgpuBuffer<Complex32>,
     pub(crate) frame_data: WgpuBuffer<f32>,
     pub(crate) reconstructed: WgpuBuffer<f32>,
-    pub(crate) forward_host: Vec<ComplexPod>,
-    pub(crate) spectrum_host: Vec<f32>,
-    pub(crate) inverse_host: Vec<f32>,
+    pub(crate) forward_host: MnemosyneStorage<Complex32>,
+    pub(crate) inverse_host: MnemosyneStorage<f32>,
     pub(crate) forward_fft: WgpuPreparedFft<2>,
     pub(crate) inverse_fft: WgpuPreparedFft<2>,
     pub(crate) forward_pack: WgpuBoundGroupedDispatch<ForwardPackKernel>,
@@ -57,7 +56,6 @@ impl core::fmt::Debug for StftGpuBuffers {
             frame_data,
             reconstructed,
             forward_host,
-            spectrum_host,
             inverse_host,
             forward_fft: _,
             inverse_fft: _,
@@ -81,7 +79,6 @@ impl core::fmt::Debug for StftGpuBuffers {
             .field("frame_data", frame_data)
             .field("reconstructed", reconstructed)
             .field("forward_host_len", &forward_host.len())
-            .field("spectrum_host_len", &spectrum_host.len())
             .field("inverse_host_len", &inverse_host.len())
             .field("prepared_fft_plans", &2)
             .field("bound_domain_dispatches", &5)
@@ -198,9 +195,8 @@ impl StftGpuBuffers {
             forward_output,
             frame_data,
             reconstructed,
-            forward_host: vec![ComplexPod { re: 0.0, im: 0.0 }; frame_elements],
-            spectrum_host: vec![0.0; spectrum_elements],
-            inverse_host: vec![0.0; signal_len],
+            forward_host: MnemosyneStorage::new(frame_elements),
+            inverse_host: MnemosyneStorage::new(signal_len),
             forward_fft,
             inverse_fft,
             forward_pack,
@@ -238,12 +234,12 @@ impl StftGpuBuffers {
     /// Return the forward transform from the most recent buffered execution.
     #[must_use]
     pub fn fwd_output(&self) -> &[eunomia::Complex32] {
-        cast_slice(&self.forward_host)
+        self.forward_host.as_slice()
     }
 
     /// Return the reconstructed signal from the most recent buffered execution.
     #[must_use]
     pub fn inv_output(&self) -> &[f32] {
-        &self.inverse_host
+        self.inverse_host.as_slice()
     }
 }

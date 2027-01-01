@@ -2,6 +2,13 @@
 
 ## [Unreleased]
 
+## [apollo-stft 0.17.3] - Unreleased
+
+### Changed
+
+- [patch] Borrow inverse spectrum bytes for WGPU uploads and keep both
+  download destinations in Leto's Mnemosyne storage (#847).
+
 ## [apollo-stft 0.17.2] - Unreleased
 
 ### Changed

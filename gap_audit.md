@@ -1,5 +1,14 @@
 # Apollo gap audit
 
+## Buffered STFT uploads (#847)
+
+[patch] At faa9bae9 a workspace retained three host arrays. The inverse
+copied every spectrum bin before upload. Borrowing Eunomia's interleaved
+representation removes 8 × frames × frame length bytes of logical host
+payload. The two output owners use Leto's Mnemosyne storage. Metal readback
+preserves both scalar lanes including signed zero and a subnormal. GPU
+upload and driver copies remain. Hann admission still allocates (#849).
+
 ## Inverse STFT admission (#845)
 
 [patch] At b6b59d74 a rejected warm inverse allocated and freed one

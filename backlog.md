@@ -1,9 +1,14 @@
 # Apollo Backlog
 
+## GPU STFT storage
+
+- [x] [patch] Remove inverse spectrum staging and route both host outputs through Mnemosyne (#847).
+- [ ] [patch] Avoid reconstructing the Hann window per buffered inverse (#849).
+
 ## Inverse STFT storage
 
 - [x] [patch] Remove edge-weight storage on CPU and GPU admission (#845).
-- [ ] [patch] Audit persistent GPU staging and peak ordering under ryancinsight/atlas#1050.
+- [ ] [patch] Move peak ordering scratch to Mnemosyne (#846).
 
 ## Device verification
 

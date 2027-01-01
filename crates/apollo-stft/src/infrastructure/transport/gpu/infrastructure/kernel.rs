@@ -7,7 +7,7 @@
 use core::marker::PhantomData;
 use std::borrow::Cow;
 
-use eunomia::{Pod, Zeroable};
+use eunomia::{Complex32, Pod, Zeroable};
 use hephaestus_core::{GroupedBindingDecl, GroupedKernelInterface, GroupedKernelSource, Wgsl};
 
 /// Shared STFT geometry and dispatch-grid validation.
@@ -24,13 +24,6 @@ pub(crate) const OLA_WORKGROUP: usize = 64;
 
 #[repr(C)]
 #[derive(Clone, Copy, Debug, Pod, Zeroable)]
-pub(crate) struct ComplexPod {
-    pub(crate) re: f32,
-    pub(crate) im: f32,
-}
-
-#[repr(C)]
-#[derive(Clone, Copy, Debug, Pod, Zeroable)]
 pub(crate) struct StftParams {
     pub(crate) signal_len: u32,
     pub(crate) frame_len: u32,
@@ -38,14 +31,14 @@ pub(crate) struct StftParams {
     pub(crate) frame_count: u32,
 }
 
-const _: () = assert!(core::mem::size_of::<ComplexPod>() == 8);
+const _: () = assert!(core::mem::size_of::<Complex32>() == 8);
 const _: () = assert!(core::mem::size_of::<StftParams>() == 16);
 
 const FORWARD_BINDINGS: [GroupedBindingDecl; 4] = [
     GroupedBindingDecl::read_only::<f32>(0, 0),
     GroupedBindingDecl::read_write::<f32>(0, 1),
     GroupedBindingDecl::read_write::<f32>(0, 2),
-    GroupedBindingDecl::read_write::<ComplexPod>(0, 3),
+    GroupedBindingDecl::read_write::<Complex32>(0, 3),
 ];
 const INVERSE_BINDINGS: [GroupedBindingDecl; 4] = [
     GroupedBindingDecl::read_only::<f32>(0, 0),
