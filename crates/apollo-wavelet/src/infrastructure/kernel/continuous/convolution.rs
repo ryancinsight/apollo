@@ -76,7 +76,8 @@
 use super::mother_wavelet;
 use crate::domain::metadata::wavelet::ContinuousWavelet;
 use apollo_fft::{Complex64, PlanCacheProvider, Shape1D};
-use mnemosyne::scratch::ScratchPool;
+use apollo_fft::{CpuElement, CpuStorage};
+use mnemosyne::scratch::AlignedVec;
 
 /// Signal length at or above which `CwtPlan::transform` uses the FFT
 /// cross-correlation instead of the direct per-coefficient kernel.
@@ -85,8 +86,8 @@ use mnemosyne::scratch::ScratchPool;
 ///
 /// The asymptotics never favour the direct kernel — per scale row it performs
 /// `n²` mother-wavelet evaluations against `2n - 1` here — so the threshold
-/// exists only for the fixed costs the convolution adds: the spectrum
-/// allocation, two plan-cache lookups, and the scratch acquisition. Those are
+/// exists only for the fixed costs the convolution adds: spectrum
+/// preparation, plan-cache lookups, and scratch acquisition. Those are
 /// paid in full by a *single-scale* transform, where the signal spectrum is
 /// built and used once instead of being amortized across the scale rows, so
 /// that is the case the threshold is measured against.
@@ -110,30 +111,32 @@ use mnemosyne::scratch::ScratchPool;
 /// including `n = 4`, so the threshold is conservative by construction.
 pub const FFT_CWT_LEN_THRESHOLD: usize = 8;
 
-thread_local! {
-    static CWT_COMPLEX_SCRATCH: ScratchPool<Complex64> = const { ScratchPool::new() };
-}
-
 /// Transform length for a signal of length `n`: the smallest power of two at
 /// or above the `2n - 1` aliasing-free bound.
 ///
 /// # Panics
 ///
-/// Panics when `n == 0`; `CwtPlan` rejects empty signals at construction.
+/// Panics for zero or when the embedding cannot fit in a power of two.
+/// For a W-bit usize, 2n - 1 ≤ 2^(W-1) exactly when n ≤ 2^(W-2).
 #[must_use]
 pub fn transform_len(n: usize) -> usize {
     assert!(n > 0, "CWT transform length requires a non-empty signal");
+    assert!(
+        n <= 1usize << (usize::BITS - 2),
+        "CWT transform length exceeds the largest representable power of two"
+    );
     (2 * n - 1).next_power_of_two()
 }
 
 /// Scale-independent spectrum of the zero-padded analysis signal.
 ///
-/// Built once per [`crate::CwtPlan::transform`] call and shared across every
-/// scale row, so the signal transform is not repeated per scale.
+/// This standalone owner retains aligned Mnemosyne storage for repeated
+/// row requests. A CWT plan instead borrows scratch for one transform and
+/// shares the prepared bins across every scale.
 #[derive(Debug, Clone)]
 pub struct CwtSpectrum {
     signal_len: usize,
-    spectrum: Vec<Complex64>,
+    spectrum: AlignedVec<Complex64>,
 }
 
 impl CwtSpectrum {
@@ -146,12 +149,8 @@ impl CwtSpectrum {
     pub fn new(signal: &[f64]) -> Self {
         let signal_len = signal.len();
         let len = transform_len(signal_len);
-        let mut spectrum = vec![Complex64::new(0.0, 0.0); len];
-        for (slot, &sample) in spectrum.iter_mut().zip(signal) {
-            *slot = Complex64::new(sample, 0.0);
-        }
-        let plan = f64::get_1d_plan(Shape1D::new(len).expect("CWT transform length is non-zero"));
-        plan.forward_complex_slice_inplace(&mut spectrum);
+        let mut spectrum = AlignedVec::zeroed(len);
+        prepare(signal.iter().copied(), &mut spectrum);
         Self {
             signal_len,
             spectrum,
@@ -176,25 +175,62 @@ impl CwtSpectrum {
             self.signal_len,
             "CWT scale row length must match the analysed signal"
         );
-        let len = self.spectrum.len();
-        CWT_COMPLEX_SCRATCH.with(|pool| {
-            pool.with_scratch(len, |buffer| {
-                fill_reflected_kernel(buffer, wavelet, scale, self.signal_len);
-                let plan =
-                    f64::get_1d_plan(Shape1D::new(len).expect("CWT transform length is non-zero"));
-                plan.forward_complex_slice_inplace(buffer);
-                for (slot, &signal_bin) in buffer.iter_mut().zip(&self.spectrum) {
-                    *slot *= signal_bin;
-                }
-                plan.inverse_complex_slice_inplace(buffer);
-                for (coefficient, bin) in row.iter_mut().zip(buffer.iter()) {
-                    // The inputs are real, so the imaginary part of the
-                    // product transform is rounding noise and is discarded.
-                    *coefficient = bin.re;
-                }
-            });
-        });
+        write_row(
+            &self.spectrum,
+            self.signal_len,
+            wavelet,
+            scale,
+            row.iter_mut(),
+        );
     }
+}
+
+/// The zero tail is part of the linear convolution contract. A reused
+/// buffer can contain the previous call's transformed samples at every bin.
+fn prepare<T: CpuStorage>(input: impl Iterator<Item = T>, bins: &mut [Complex64]) {
+    let mut slots = bins.iter_mut();
+    for (sample, slot) in input.zip(&mut slots) {
+        *slot = Complex64::new(sample.to_cpu(), 0.0);
+    }
+    for slot in slots {
+        *slot = Complex64::default();
+    }
+    let plan = f64::get_1d_plan(Shape1D::new(bins.len()).expect("nonempty transform"));
+    plan.forward_complex_slice_inplace(bins);
+}
+
+pub(crate) fn with_spectrum<T: CpuStorage>(
+    n: usize,
+    input: impl Iterator<Item = T>,
+    run: impl FnOnce(&[Complex64]),
+) {
+    Complex64::with_input_scratch(transform_len(n), |bins| {
+        prepare(input, bins);
+        run(bins);
+    });
+}
+
+pub(crate) fn write_row<'a, T: CpuStorage>(
+    bins: &[Complex64],
+    n: usize,
+    wavelet: ContinuousWavelet,
+    scale: f64,
+    row: impl Iterator<Item = &'a mut T>,
+) {
+    let len = bins.len();
+    Complex64::with_output_scratch(len, |buffer| {
+        fill_reflected_kernel(buffer, wavelet, scale, n);
+        let plan = f64::get_1d_plan(Shape1D::new(len).expect("nonempty transform"));
+        plan.forward_complex_slice_inplace(buffer);
+        for (slot, &signal_bin) in buffer.iter_mut().zip(bins) {
+            *slot *= signal_bin;
+        }
+        plan.inverse_complex_slice_inplace(buffer);
+        // The imaginary part is rounding noise for two real inputs.
+        for (coefficient, bin) in row.zip(buffer.iter()) {
+            *coefficient = T::from_cpu(bin.re);
+        }
+    });
 }
 
 /// Write the periodized reflected lag kernel `h_s` of the module theorem into

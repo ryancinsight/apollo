@@ -2,6 +2,17 @@
 
 ## [Unreleased]
 
+## [apollo-wavelet 0.17.2] - Unreleased
+
+### Fixed
+
+- [patch] Honor strided CWT outputs, preserve padding and reject overlapping rows before writing (#838).
+- [patch] Reject unrepresentable FFT embedding lengths with overflow checks disabled (#840).
+
+### Changed
+
+- [patch] Share one Mnemosyne-backed spectrum per CWT execution and write scale rows directly to their destination (#839).
+
 ## [apollo-wavelet 0.17.1] - Unreleased
 
 ### Fixed

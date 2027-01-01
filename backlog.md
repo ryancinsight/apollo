@@ -2,6 +2,9 @@
 
 ## Wavelet storage
 
+- [x] [patch] Check CWT layouts and embedding lengths. Reuse spectrum and row storage (#838, #839, #840). See [CWT qualification](gap_audit.md#continuous-wavelet-storage).
+- [ ] [patch] Requalify against main after #837 and verify registry consumers of 0.17.2.
+
 - [x] [patch] Validate level boundaries (#834) and reuse Mnemosyne scratch for DWT execution (#835). See [qualification](gap_audit.md#wavelet-storage).
 - [ ] [patch] Qualify registry consumers after release. Track the broader provider split in #833 and FFT benchmark diagnostics in #836.
 

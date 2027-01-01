@@ -1,4 +1,4 @@
-use super::boundary::{validate_cwt_output_shape, validate_dwt_output_shapes};
+use super::boundary::validate_dwt_output_shapes;
 use super::{DwtLetoCoefficients, DwtPlan};
 use crate::domain::contracts::error::{WaveletError, WaveletResult};
 use crate::CwtPlan;
@@ -118,21 +118,7 @@ pub trait WaveletStorage: CpuStorage {
         profile: PrecisionProfile,
     ) -> WaveletResult<()> {
         profile.ensure_matches(Self::PROFILE, || WaveletError::PrecisionMismatch)?;
-        validate_cwt_output_shape(plan, output)?;
-        if signal.len() != plan.len() {
-            return Err(WaveletError::LengthMismatch);
-        }
-        let signal64: Vec<f64> = signal.iter().copied().map(CpuStorage::to_cpu).collect();
-        let coefficients = plan.transform(&signal64)?;
-        for (slot, value) in output
-            .as_slice_mut()
-            .expect("contiguous output")
-            .iter_mut()
-            .zip(coefficients.values().iter().copied())
-        {
-            *slot = Self::from_cpu(value);
-        }
-        Ok(())
+        plan.write_matrix(signal, output)
     }
 }
 
@@ -150,22 +136,6 @@ impl WaveletStorage for f64 {
             return Err(WaveletError::LengthMismatch);
         }
         plan.inverse_flat(approximation, details, output);
-        Ok(())
-    }
-
-    fn transform_cwt_into(
-        plan: &CwtPlan,
-        signal: &[Self],
-        output: &mut Array2<Self>,
-        profile: PrecisionProfile,
-    ) -> WaveletResult<()> {
-        profile.ensure_matches(Self::PROFILE, || WaveletError::PrecisionMismatch)?;
-        validate_cwt_output_shape(plan, output)?;
-        if signal.len() != plan.len() {
-            return Err(WaveletError::LengthMismatch);
-        }
-        let coefficients = plan.transform(signal)?;
-        output.assign(&coefficients.values().view());
         Ok(())
     }
 }

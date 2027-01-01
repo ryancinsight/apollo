@@ -1,5 +1,36 @@
 # Apollo gap audit
 
+## Continuous wavelet storage
+
+[patch] On d68a0791, with test overflow checks disabled, four public
+regressions fail. The represented output path panics on a valid reversed
+layout. A word-width overflow can shorten the FFT embedding. Warm typed
+calls with three scales allocate three times at N=7 and eight at N=8.
+The closed-form Ricker impulse test passes on both revisions.
+
+Run `cargo nextest run --locked -p apollo-wavelet --test continuous_storage`.
+All five cases pass on 0.17.2. Non-injective outputs retain their original
+bytes. Mnemosyne's per-thread counter around System observes zero host
+allocations, reallocations and frees on ordinary warmed typed dense calls
+with three scales at N=7, 8, 9 and 13 for all three CPU storage profiles.
+This excludes result ownership, cold growth, nested calls and worker threads.
+
+Local release probe on aarch64-apple-darwin, Rust 1.97.0. Use three Ricker
+scales (0.5, 1.25 and 3 samples), f32 signal i mod 19 minus 8, a dense
+preallocated destination and one warm call. Time floor(262144/N) calls
+per sample. Four alternating base and candidate runs produced matching
+output checksums. Median ns per call, with concurrent builds on the host:
+
+| N | d68a0791 | 0.17.2 |
+|---:|---:|---:|
+| 7 | 450.5 | 403.5 |
+| 8 | 456 | 322 |
+| 64 | 4790.5 | 4232 |
+| 1024 | 54375.5 | 28527 |
+| 4096 | 240293.5 | 106240.5 |
+
+The measurements apply to this host. #836 tracks FFT build warnings.
+
 ## Wavelet storage
 
 [patch] At 586082bd a length-eight two-level inverse accepted [3,3]

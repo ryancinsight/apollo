@@ -1,7 +1,5 @@
 use super::DwtPlan;
 use crate::domain::contracts::error::{WaveletError, WaveletResult};
-use crate::CwtPlan;
-use leto::Array2;
 
 pub(crate) fn validate_dwt_output_shapes(
     plan: &DwtPlan,
@@ -14,15 +12,4 @@ pub(crate) fn validate_dwt_output_shapes(
         return Err(WaveletError::CoefficientShapeMismatch);
     }
     Ok(())
-}
-
-pub(crate) fn validate_cwt_output_shape<T>(
-    plan: &CwtPlan,
-    output: &Array2<T>,
-) -> WaveletResult<()> {
-    if output.shape()[0] == plan.scales().len() && output.shape()[1] == plan.len() {
-        Ok(())
-    } else {
-        Err(WaveletError::CoefficientShapeMismatch)
-    }
 }
