@@ -24,6 +24,24 @@ Rejecting every over-aligned type would unnecessarily narrow the contract.
 Requiring `Zeroable` on the buffer or copy constructor would likewise reject
 valid copied values. A local zero-validity trait would duplicate bytemuck.
 
+## Backing provider in 0.17.2
+
+The zero-validity bound moved to `eunomia::Zeroable` in 0.17.1. The same
+ownership contract applies. Use the workspace Mnemosyne allocator directly
+for both calls. Ambient allocation depends on the executable and installing
+a global allocator in a library would conflict with consumer policy.
+The provider is a zero-sized value. No allocator pointer or dispatch table
+is added to the buffer.
+
+For payload size B the checked layout reserves B + 4096 bytes independently
+of the lane. For every admitted offset L, L < 4096 implies L + B < B + 4096.
+Even an empty buffer has an in-bounds address. Keep the base and layout
+until element destruction completes, including unwinding. Never free the
+offset pointer. Invalid lanes and overflow fail before dispatch. Allocation
+failure retains the constructor panic contract. The ownership integration
+test checks provider hooks with the default process allocator, including
+remote free and a buffer that survives the allocating thread.
+
 ## Migration and verification
 
 The unpublished pre-1.0 `apollo-alloc` advances from 0.16.0 to 0.17.0 because

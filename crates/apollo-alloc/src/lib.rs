@@ -11,8 +11,8 @@
 //! a caller-chosen in-page lane, pinning the low 12 address bits regardless
 //! of the ASLR slide and making repeated runs of one binary comparable.
 //!
-//! This crate owns the `unsafe` allocation core; consumers (notably
-//! `apollo-bench`, which forbids `unsafe_code`) use the safe [`LaneBuffer`]
+//! Mnemosyne owns the backing storage. Apollo selects the lane and initializes
+//! the elements. Consumers such as `apollo-bench` use the safe [`LaneBuffer`]
 //! API. One fixed lane per role measures one aliasing configuration:
 //! absolute medians are lane-specific, but ratios at a fixed lane are stable
 //! across runs and commits, which is what the comparison needs. Roles

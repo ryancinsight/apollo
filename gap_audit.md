@@ -1,5 +1,9 @@
 # Apollo gap audit
 
+## Deterministic measurement storage
+
+[Issue #856](https://github.com/ryancinsight/apollo/issues/856) [patch]. At `586082bd`, the default executable allocator bypasses the workspace Mnemosyne hooks. The first copy produces zero observed allocations where one is required. In 0.17.2 the [public test](crates/apollo-alloc/tests/ownership.rs) observes five paired base addresses across lane extremes, empty storage, remote release and allocating-thread exit. Isolated Miri passes all 12 unit tests and the hook test. The two compile-fail examples pass. This result covers measurement storage only. Workspace-wide provider convergence remains open under #833.
+
 ## Local WGPU NUFFT gridding
 
 [Issue #783](https://github.com/ryancinsight/apollo/issues/783) [patch] affects both directions in 1D and 3D at `0aeb9fcf`. The independent endpoint test and nonfinite-input test fail there. The revised public paths pass both tests and the 97-test all-feature NUFFT suite with Metal required. For 1024 modes and 10000 dispersed samples, warm Type-1 falls from 1.982 to 0.370 ms and Type-2 from 0.771 to 0.261 ms. The coordinate plan costs 601372 device bytes. One-shot execution can remain slower than direct. [Design, reproduction, errors, memory and timing limits](crates/apollo-nufft/src/infrastructure/transport/gpu/infrastructure/kernel/gridding/design.md)

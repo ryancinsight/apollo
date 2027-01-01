@@ -1,5 +1,10 @@
 # Apollo Backlog
 
+## Measurement storage
+
+- [x] [patch] [#856](https://github.com/ryancinsight/apollo/issues/856) Bind LaneBuffer backing to Mnemosyne in `apollo-alloc 0.17.2`.
+- [ ] [arch] Continue the [provider alignment](https://github.com/ryancinsight/apollo/issues/833) across runtime and accelerator dependencies.
+
 ## Local WGPU NUFFT gridding
 
 - [x] [patch] [#783](https://github.com/ryancinsight/apollo/issues/783) Replace exhaustive gathers in both ranks and directions. Reuse the coordinate plan through the current buffers. [Qualification](gap_audit.md#local-wgpu-nufft-gridding)

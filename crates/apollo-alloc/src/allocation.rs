@@ -1,4 +1,5 @@
-use std::alloc::{alloc, dealloc, Layout};
+use mnemosyne::Mnemosyne;
+use std::alloc::{GlobalAlloc, Layout};
 use std::ptr::NonNull;
 
 pub(crate) const PAGE_ALIGNMENT: usize = 4096;
@@ -33,7 +34,7 @@ impl Allocation {
         .expect("invariant: lane allocation size fits isize");
         // SAFETY: `layout` has non-zero size and valid alignment. Successful
         // allocation is exclusively owned here until deallocated by Drop.
-        let base = unsafe { alloc(layout) };
+        let base = unsafe { Mnemosyne.alloc(layout) };
         let allocation = Self {
             base: NonNull::new(base).expect("invariant: lane backing allocation succeeds"),
             layout,
@@ -51,6 +52,6 @@ impl Drop for Allocation {
     fn drop(&mut self) {
         // SAFETY: this is the live allocator pointer/layout pair, freed once
         // after element destruction (also when an element destructor unwinds).
-        unsafe { dealloc(self.base.as_ptr(), self.layout) };
+        unsafe { Mnemosyne.dealloc(self.base.as_ptr(), self.layout) };
     }
 }
