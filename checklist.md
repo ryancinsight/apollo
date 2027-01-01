@@ -1,6 +1,12 @@
 # Apollo Checklist
 
-Active sprint target `apollo-stft 0.17.2` [patch]
+Active sprint target `apollo-stft 0.17.3` [patch]
+
+- [x] [patch] Verify both Mnemosyne readback owners across changing inputs (#847).
+- [x] [patch] Compare both lanes of each uploaded bin with the caller's bits.
+- [ ] [patch] Verify registry and hosted checks for the integrated provider graph.
+
+Previous sprint target `apollo-stft 0.17.2` [patch]
 
 - [x] [patch] Check allocation and exact threshold neighbors through inverse_into (#845).
 - [x] [patch] Compare edge checks against full frame scattering for every hop at lengths seven and eight.

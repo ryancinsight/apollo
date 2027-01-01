@@ -84,7 +84,9 @@ remains the CPU array boundary.
 plane and two prepared Hephaestus plans with active axis `[1]`. Each row is an
 independent frame FFT; the frame axis is never transformed. The same workspace
 retains the Apollo-domain pack, interleave, deinterleave, synthesis-window, and
-overlap-add dispatches plus host upload/readback capacity. Power-of-two and
+overlap-add dispatches. Leto's Mnemosyne storage owns the two host download
+destinations. The inverse borrows the real and imaginary lanes of the input
+for upload without an Apollo staging copy. Power-of-two and
 non-power-of-two frame lengths use this one path; Apollo contains no private
 bit-reversal, butterfly, or Bluestein shader.
 

@@ -1,6 +1,7 @@
 use apollo_fft::{WgpuError, WgpuResult};
 use hephaestus_core::{ComputeDevice, GroupedCommandStream, GroupedKernelDevice};
 use hephaestus_wgpu::WgpuDevice;
+use leto::StorageMut;
 
 use super::StftGpuKernel;
 use crate::infrastructure::transport::gpu::infrastructure::buffers::StftGpuBuffers;
@@ -28,7 +29,7 @@ impl StftGpuKernel {
             buffers.forward_interleave.encode_in_sequence(sequence)
         })?;
         stream.submit_grouped()?;
-        device.download(&buffers.forward_output, &mut buffers.forward_host)?;
+        device.download(&buffers.forward_output, buffers.forward_host.as_mut_slice())?;
         Ok(())
     }
 }
