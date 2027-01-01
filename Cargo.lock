@@ -173,7 +173,7 @@ dependencies = [
 
 [[package]]
 name = "apollo-fft"
-version = "0.35.1"
+version = "0.35.2"
 dependencies = [
  "apollo-bench",
  "apollo-fft-macros",
@@ -196,6 +196,7 @@ dependencies = [
  "rustc-hash 2.1.5",
  "rustfft",
  "serde",
+ "serde_json",
  "themis-topology",
  "thiserror",
  "tracing",
@@ -333,7 +334,7 @@ dependencies = [
 
 [[package]]
 name = "apollo-nufft"
-version = "0.16.0"
+version = "0.16.1"
 dependencies = [
  "aequitas",
  "apollo-bench",
@@ -349,6 +350,7 @@ dependencies = [
  "moirai-runtime",
  "proptest",
  "serde",
+ "serde_json",
  "thiserror",
  "tracing",
  "tracing-subscriber",

@@ -1,5 +1,13 @@
 # Apollo Backlog
 
+## Transform capacity
+
+- [patch] #858, #859 validate dense counts and NUFFT wire metadata. Verify
+  FFT 0.35.2 before NUFFT 0.16.1 in a registry-only consumer.
+- [patch] #860 check oversampling arithmetic and reuse Mnemosyne scratch
+  for the allocating NUFFT entry points.
+- [patch] #861 retain one coprime lookup per FFT route decision.
+
 ## Local WGPU NUFFT gridding
 
 - [x] [patch] [#783](https://github.com/ryancinsight/apollo/issues/783) Replace exhaustive gathers in both ranks and directions. Reuse the coordinate plan through the current buffers. [Qualification](gap_audit.md#local-wgpu-nufft-gridding)

@@ -4,6 +4,7 @@ use crate::application::execution::kernel::mixed_radix::scalar::plan_scratch::Pl
 use crate::application::execution::kernel::mixed_radix::MixedRadixScalar;
 use crate::application::execution::plan::fft::dimension_1d::StaticFftPlan1D;
 use crate::application::execution::plan::fft::layout::with_c_order_view;
+use crate::domain::metadata::shape::require_storage;
 use core::marker::PhantomData;
 use eunomia::Complex;
 use leto::Array3;
@@ -16,18 +17,30 @@ use leto::ArrayViewMut3;
 /// table-backed lanes borrow prepared state from the bounded 1D plan owner.
 /// The plan stores no runtime shape, tables, or function pointers while
 /// preserving the scratch transpose layout for non-contiguous axes.
-#[derive(Clone, Copy, Debug, Default)]
+#[derive(Clone, Copy, Debug)]
 pub struct StaticFftPlan3D<F: MixedRadixScalar, const NX: usize, const NY: usize, const NZ: usize> {
     precision: PhantomData<F>,
+}
+
+impl<F: MixedRadixScalar, const NX: usize, const NY: usize, const NZ: usize> Default
+    for StaticFftPlan3D<F, NX, NY, NZ>
+{
+    fn default() -> Self {
+        Self::new()
+    }
 }
 
 impl<F: MixedRadixScalar, const NX: usize, const NY: usize, const NZ: usize>
     StaticFftPlan3D<F, NX, NY, NZ>
 {
     /// Construct a zero-sized static 3D plan.
+    ///
+    /// # Panics
+    /// If the shape cannot address a complex buffer of this precision.
     #[must_use]
     #[inline]
     pub const fn new() -> Self {
+        require_storage::<F::Complex, _>([NX, NY, NZ]);
         Self {
             precision: PhantomData,
         }

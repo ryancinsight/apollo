@@ -28,11 +28,6 @@ pub(crate) use state::PfaState;
 // Cook-Toom-GT fused kernels for specific composite sizes
 mod cook_toom_gt;
 
-#[inline]
-pub(crate) fn has_static_coprime_codelet(n1: usize, n2: usize) -> bool {
-    three_by_prime::supports(n1, n2) || fixed::supports(n1, n2)
-}
-
 /// Good-Thomas (Prime Factor Algorithm)
 ///
 /// Requires gcd(n1, n2) == 1. Permutation index tables are precomputed and cached

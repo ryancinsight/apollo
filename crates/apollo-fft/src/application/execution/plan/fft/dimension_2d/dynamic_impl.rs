@@ -8,6 +8,7 @@ use crate::application::execution::kernel::mixed_radix::scalar::plan_scratch::{
 use crate::application::execution::kernel::mixed_radix::MixedRadixScalar;
 use crate::application::execution::kernel::real_fft::split_twiddle_table;
 use crate::application::execution::plan::fft::layout::{transpose_matrices, with_c_order_view};
+use crate::domain::metadata::shape::require_storage;
 use crate::domain::metadata::shape::Shape2D;
 use eunomia::Complex;
 use leto::{Array2, ArrayViewMut2};
@@ -61,8 +62,12 @@ where
     }
 
     /// Create a new 2D plan.
+    ///
+    /// # Panics
+    /// If the shape cannot address a complex buffer of this precision.
     #[must_use]
     pub fn new(shape: Shape2D) -> Self {
+        require_storage::<F::Complex, _>([shape.nx(), shape.ny()]);
         crate::application::execution::kernel::scratch_hook::ensure_registered();
         let (nx, ny) = (shape.nx(), shape.ny());
         let m = ny / 2;

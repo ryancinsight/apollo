@@ -2,6 +2,7 @@ use crate::application::execution::kernel::mixed_radix::scalar::plan_scratch::Pl
 use crate::application::execution::kernel::mixed_radix::MixedRadixScalar;
 use crate::application::execution::plan::fft::dimension_1d::executors::static_fft_dispatch;
 use crate::application::execution::plan::fft::layout::with_c_order_view;
+use crate::domain::metadata::shape::require_storage;
 use core::marker::PhantomData;
 use eunomia::Complex;
 use leto::Array1;
@@ -13,16 +14,26 @@ use leto::ArrayViewMut1;
 /// const-generic branches, while table-backed transforms borrow prepared
 /// state from the bounded plan owner. The static plan itself stores neither
 /// tables nor runtime executor function pointers.
-#[derive(Clone, Copy, Debug, Default)]
+#[derive(Clone, Copy, Debug)]
 pub struct StaticFftPlan1D<F: MixedRadixScalar, const N: usize> {
     precision: PhantomData<F>,
 }
 
+impl<F: MixedRadixScalar, const N: usize> Default for StaticFftPlan1D<F, N> {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 impl<F: MixedRadixScalar, const N: usize> StaticFftPlan1D<F, N> {
     /// Construct a zero-sized static plan.
+    ///
+    /// # Panics
+    /// If the shape cannot address a complex buffer of this precision.
     #[must_use]
     #[inline]
     pub const fn new() -> Self {
+        require_storage::<F::Complex, _>([N]);
         Self {
             precision: PhantomData,
         }

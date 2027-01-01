@@ -8,6 +8,10 @@
 use crate::domain::contracts::error::{ApolloError, ApolloResult};
 use serde::{Deserialize, Serialize};
 
+mod capacity;
+pub(crate) use capacity::require_storage;
+use capacity::validate;
+
 /// Shape descriptor for 1D plans: a non-zero signal length.
 ///
 /// ```compile_fail
@@ -28,9 +32,7 @@ impl Shape1D {
     ///
     /// A validation error when `n == 0`.
     pub fn new(n: usize) -> ApolloResult<Self> {
-        if n == 0 {
-            return Err(ApolloError::validation("n", n.to_string(), "must be > 0"));
-        }
+        validate([n], ["n"])?;
         Ok(Self { n })
     }
 
@@ -56,14 +58,9 @@ impl Shape2D {
     ///
     /// # Errors
     ///
-    /// A validation error naming the first zero axis.
+    /// A validation error naming the first zero axis or an overflowing element count.
     pub fn new(nx: usize, ny: usize) -> ApolloResult<Self> {
-        if nx == 0 {
-            return Err(ApolloError::validation("nx", nx.to_string(), "must be > 0"));
-        }
-        if ny == 0 {
-            return Err(ApolloError::validation("ny", ny.to_string(), "must be > 0"));
-        }
+        validate([nx, ny], ["nx", "ny"])?;
         Ok(Self { nx, ny })
     }
 
@@ -97,17 +94,9 @@ impl Shape3D {
     ///
     /// # Errors
     ///
-    /// A validation error naming the first zero axis.
+    /// A validation error naming the first zero axis or an overflowing element count.
     pub fn new(nx: usize, ny: usize, nz: usize) -> ApolloResult<Self> {
-        if nx == 0 {
-            return Err(ApolloError::validation("nx", nx.to_string(), "must be > 0"));
-        }
-        if ny == 0 {
-            return Err(ApolloError::validation("ny", ny.to_string(), "must be > 0"));
-        }
-        if nz == 0 {
-            return Err(ApolloError::validation("nz", nz.to_string(), "must be > 0"));
-        }
+        validate([nx, ny, nz], ["nx", "ny", "nz"])?;
         Ok(Self { nx, ny, nz })
     }
 
