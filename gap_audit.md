@@ -2,7 +2,7 @@
 
 ## Deterministic measurement storage
 
-[Issue #856](https://github.com/ryancinsight/apollo/issues/856) [patch]. At `586082bd`, the default executable allocator bypasses the workspace Mnemosyne hooks. The first copy produces zero observed allocations where one is required. In 0.17.2 the [public test](crates/apollo-alloc/tests/ownership.rs) observes five paired base addresses across lane extremes, empty storage, remote release and allocating-thread exit. Isolated Miri passes all 12 unit tests and the hook test. The two compile-fail examples pass. This result covers measurement storage only. Workspace-wide provider convergence remains open under #833.
+[Issue #856](https://github.com/ryancinsight/apollo/issues/856) [patch]. At `586082bd`, the default executable allocator bypasses the workspace Mnemosyne hooks. The first copy produces zero observed allocations where one is required. In 0.17.2 the [public test](crates/apollo-alloc/tests/ownership.rs) observes seven allocation and release pairs across lane extremes, empty storage, remote release, allocating-thread exit and 4 MiB-aligned zero-sized values. Directly requesting that alignment fails on Mnemosyne 0.16.0. [ADR 0073](docs/adr/0073-lane-buffer-initialization.md) derives the bounded padding. Isolated Miri passes all 12 unit tests and the hook test. The two compile-fail examples pass. This result covers measurement storage only. Workspace-wide provider convergence remains open under #833.
 
 ## Local WGPU NUFFT gridding
 

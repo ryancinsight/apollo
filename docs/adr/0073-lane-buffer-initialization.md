@@ -16,7 +16,7 @@ Require the existing `bytemuck::Zeroable` safety contract only on `zeros`.
 `Default` does not mean all-zero bytes are valid and cannot justify this API.
 `from_slice` retains `T: Copy` and copies directly into raw storage before any
 typed reference is formed; it therefore accepts nonzero integers and references.
-Use `max(4096, align_of::<T>())` for the allocation, with the lane still required
+Use `max(4096, align_of::<T>())` for the lane origin, with the lane still required
 to be a multiple of `align_of::<T>()`. Over-aligned types can use lane zero.
 Keep backing storage in a separate owner so element-drop unwinding frees it.
 
@@ -33,8 +33,14 @@ a global allocator in a library would conflict with consumer policy.
 The provider is a zero-sized value. No allocator pointer or dispatch table
 is added to the buffer.
 
-For payload size B the checked layout reserves B + 4096 bytes independently
-of the lane. For every admitted offset L, L < 4096 implies L + B < B + 4096.
+Let A be the required lane origin alignment and P the lesser of A and
+Mnemosyne Core's segment size. Both are powers of two. For a P-aligned
+allocation, rounding to A advances by a multiple of P in [0, A - P].
+For payload size B reserve B + 4096 + (A - P), independent of lane L.
+Since L < 4096, padding + L + B is strictly below the reserved length.
+This covers the 4 MiB alignment regression above the provider's 2 MiB
+cap without adding padding to ordinary layouts. Initialize only the
+payload. The unused prefix and suffix are never exposed as elements.
 Even an empty buffer has an in-bounds address. Keep the base and layout
 until element destruction completes, including unwinding. Never free the
 offset pointer. Invalid lanes and overflow fail before dispatch. Allocation

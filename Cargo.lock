@@ -97,6 +97,7 @@ version = "0.17.2"
 dependencies = [
  "eunomia",
  "mnemosyne-memory 0.16.0",
+ "mnemosyne-memory-core 0.8.0",
  "tracing",
  "tracing-subscriber",
 ]

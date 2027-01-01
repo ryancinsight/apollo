@@ -7,8 +7,8 @@ use crate::allocation::Allocation;
 
 /// A heap buffer starting at a deterministic in-page lane.
 ///
-/// The backing allocation is aligned to both 4096 bytes and `T`; the
-/// exposed slice starts at `base + lane`, so `addr() % 4096 == lane`.
+/// The lane origin is aligned to both 4096 bytes and `T`; the
+/// exposed slice starts at `origin + lane`, so `addr() % 4096 == lane`.
 /// All exposed elements are initialized and are dropped with the buffer.
 pub struct LaneBuffer<T> {
     data: NonNull<T>,
@@ -44,14 +44,9 @@ impl<T> LaneBuffer<T> {
         T: Zeroable,
     {
         let (allocation, data) = Allocation::for_elements::<T>(len, lane);
-        // SAFETY: the allocation is live and entirely writable; Zeroable
-        // guarantees that zeroing it initializes every T, including ZSTs.
-        unsafe {
-            allocation
-                .base
-                .as_ptr()
-                .write_bytes(0, allocation.layout.size())
-        };
+        // SAFETY: the aligned payload spans len elements. Zeroable permits
+        // this representation. No prefix or trailing padding is exposed.
+        unsafe { data.as_ptr().write_bytes(0, len) };
         Self {
             data,
             len,

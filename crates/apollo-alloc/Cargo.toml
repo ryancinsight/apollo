@@ -12,6 +12,7 @@ publish = false
 [dependencies]
 eunomia = { workspace = true }
 mnemosyne = { workspace = true }
+mnemosyne-core = { workspace = true }
 
 [dev-dependencies]
 tracing = { version = "0.1.45", default-features = false, features = ["std"] }

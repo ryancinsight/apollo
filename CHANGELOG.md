@@ -6,7 +6,7 @@
 
 ### Changed
 
-- [patch] Allocate and release measurement buffers through the workspace Mnemosyne provider. Lane selection, initialization and element destruction are unchanged. This crate remains unpublished.
+- [patch] Allocate and release measurement buffers through the workspace Mnemosyne provider. Preserve lane selection and element destruction, and zero only the exposed payload. This crate remains unpublished.
 
 ## [apollo-fft 0.35.1] - 2026-12-30
 

@@ -97,4 +97,25 @@ fn lane_storage_returns_to_its_provider_across_threads() {
         assert_eq!(RELEASED.load(Relaxed), base);
         assert_eq!(RELEASES.load(Relaxed), 5);
     });
+    check_wide();
+}
+
+#[derive(Clone, Copy)]
+#[repr(align(4194304))]
+struct Wide;
+
+fn check_wide() {
+    for (index, values) in [&[][..], &[Wide, Wide][..]].into_iter().enumerate() {
+        let buffer = info_span!("act").in_scope(|| LaneBuffer::from_slice(values, 0));
+        info_span!("assert").in_scope(|| {
+            assert_eq!(buffer.as_slice().len(), values.len());
+            assert_eq!(buffer.addr() % align_of::<Wide>(), 0);
+            let base = BASE.load(Relaxed);
+            assert!(buffer.addr() - base < REQUEST.load(Relaxed));
+            assert_eq!(ALLOCATIONS.load(Relaxed), index + 6);
+            drop(buffer);
+            assert_eq!(RELEASES.load(Relaxed), index + 6);
+            assert_eq!(RELEASED.load(Relaxed), base);
+        });
+    }
 }
