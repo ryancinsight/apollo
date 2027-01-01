@@ -22,6 +22,7 @@ fn host_storage_identity(buffers: &StftGpuBuffers) -> [(*const (), usize); 2] {
         frame_len: _,
         signal_len: _,
         hop_len: _,
+        inverse_admitted: _,
         signal: _,
         spectrum: _,
         real_scratch: _,
@@ -391,6 +392,7 @@ fn assert_two_input_reuse(
         frame_len,
         hop_len,
     );
+    assert_eq!(buffers.inverse_admitted, Some(true));
     let first_inverse = buffers.inv_output().to_vec();
     backend
         .execute_inverse_with_buffers(&plan, &second_spectrum, signal_len, &mut buffers)

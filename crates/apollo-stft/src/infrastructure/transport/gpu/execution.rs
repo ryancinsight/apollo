@@ -277,17 +277,21 @@ impl FramedExecution for StftWgpuBackend {
         // The shader synthesizes with Hann and writes zero where the weight
         // vanishes; refuse those plans as the CPU inverse does.
         let (frame_len, hop_len) = (plan.payload().frame_len(), plan.payload().hop_len());
-        let hann = crate::Window::Hann
-            .coefficients(frame_len)
+        // Geometry checks above bind the decision to all its inputs.
+        // Both acceptance and rejection are independent of spectrum values.
+        let admitted = if let Some(valid) = buffers.inverse_admitted {
+            valid
+        } else {
+            let valid = crate::application::execution::kernel::window::hann_admission(
+                frame_len, hop_len, signal_len,
+            )
             .map_err(|error| WgpuError::InvalidPlan {
                 message: error.to_string(),
             })?;
-        if !crate::application::execution::kernel::window::wola_weights_defined(
-            hann.as_slice()
-                .expect("invariant: a built window is contiguous"),
-            hop_len,
-            signal_len,
-        ) {
+            buffers.inverse_admitted = Some(valid);
+            valid
+        };
+        if !admitted {
             return Err(WgpuError::InvalidPlan {
                 message: format!(
                     "invalid plan frame_len={frame_len}, hop_len={hop_len}: {}",

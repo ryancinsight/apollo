@@ -37,6 +37,11 @@ This gives exact reconstruction in exact arithmetic for covered samples.
 Inverse admission requires the smallest weight to exceed
 `f64::EPSILON` times the largest. The shared CPU and GPU check tracks
 both extrema in one pass over the edge ranges with constant storage.
+Window generation rejects a zero frame length and assigns one to the sole
+coefficient of a singleton. A buffered GPU inverse computes Hann admission
+once using transient Mnemosyne storage. The decision is valid for that
+workspace's fixed frame, hop and signal lengths. Forward use remains
+available even when inverse overlap would leave a sample uncovered.
 
 ## Sub-bin Peak Estimation
 

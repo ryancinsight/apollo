@@ -5,6 +5,7 @@
 //! weighted-overlap-add identity remains documented in ADR 0008 and is
 //! exercised by the inverse leaf without duplicating test support.
 
+mod admission;
 #[cfg(test)]
 mod forward;
 #[cfg(test)]

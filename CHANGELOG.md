@@ -2,6 +2,13 @@
 
 ## [Unreleased]
 
+## [apollo-stft 0.17.5] - Unreleased
+
+### Fixed
+
+- [patch] Validate zero-length windows and reuse the Hann admission decision
+  across buffered GPU inverses (#795, #849).
+
 ## [apollo-stft 0.17.4] - Unreleased
 
 ### Changed
