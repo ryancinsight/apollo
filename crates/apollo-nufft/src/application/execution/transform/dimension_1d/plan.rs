@@ -63,7 +63,7 @@ impl NufftPlan1D {
         let beta = PI * (1.0 - 1.0 / (2.0 * sigma as f64)) * diameter as f64;
         let i0_beta = i0(beta);
 
-        let deconv = crate::infrastructure::kernel::kaiser_bessel::axis_deconv(
+        let deconv = crate::infrastructure::kernel::kaiser_bessel::plan_deconv(
             domain.n,
             m,
             kernel_width,

@@ -2,6 +2,8 @@
 
 ## Transform capacity
 
+- [patch] #864 preserve offset and strided Leto destinations in typed volumes.
+
 - [patch] #858, #859 validate dense counts and NUFFT wire metadata. Verify
   FFT 0.35.2 before NUFFT 0.16.1 in a registry-only consumer.
 - [patch] #860 CPU plans check expanded layouts and lease Mnemosyne scratch.

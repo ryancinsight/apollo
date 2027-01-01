@@ -55,7 +55,7 @@ thread_local! {
     static FFT3D_LANE_SCRATCH: ScratchPool<Complex64> = const { ScratchPool::new() };
 }
 
-/// Release this module's seven thread-local scratch pools on the calling
+/// Release this module's thread-local scratch pools on the calling
 /// thread: capacities return to their recorded provisions (zero unless a
 /// bounded provision was recorded). Called by the crate-level release;
 /// the fifth slice of APOLLO-MEM-SIBLING-THREAD-SCRATCH.
@@ -90,7 +90,7 @@ use crate::application::execution::transform::dimension_1d::{
     write_typed_output, NufftComplexStorage,
 };
 use crate::infrastructure::kernel::kaiser_bessel::{
-    axis_deconv, bucket_count, fft_signed_index, i0, kb_kernel,
+    bucket_count, fft_signed_index, i0, kb_kernel, plan_deconv,
 };
 use crate::DEFAULT_NUFFT_OVERSAMPLING;
 
@@ -190,9 +190,9 @@ impl NufftPlan3D {
         let beta = PI * (1.0 - 1.0 / (2.0 * sigma as f64)) * diameter as f64;
         let i0_beta = i0(beta);
 
-        let deconv_x = axis_deconv(grid.nx, mx, kernel_width, beta, i0_beta);
-        let deconv_y = axis_deconv(grid.ny, my, kernel_width, beta, i0_beta);
-        let deconv_z = axis_deconv(grid.nz, mz, kernel_width, beta, i0_beta);
+        let deconv_x = plan_deconv(grid.nx, mx, kernel_width, beta, i0_beta);
+        let deconv_y = plan_deconv(grid.ny, my, kernel_width, beta, i0_beta);
+        let deconv_z = plan_deconv(grid.nz, mz, kernel_width, beta, i0_beta);
 
         let fft_x = FftPlan1D::<f64>::new(
             Shape1D::new(mx).expect("NUFFT oversampled length must be valid"),

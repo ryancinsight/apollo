@@ -205,6 +205,7 @@ impl NufftPlan3D {
             });
         }
 
+        let layout = leto::Layout::c_contiguous(modes.shape()).expect("validated modes");
         self.with_workspace(|grid, x, y, z| {
             if let (Some(input), Some(out)) = (
                 modes.as_slice().and_then(T::as_c64_slice),
@@ -212,7 +213,7 @@ impl NufftPlan3D {
             ) {
                 self.type2_view_into(
                     positions,
-                    ArrayView3::new(modes.layout(), input),
+                    ArrayView3::new(layout, input),
                     grid,
                     x,
                     y,
@@ -228,8 +229,6 @@ impl NufftPlan3D {
                     }
                     OUTPUT3D_SCRATCH.with(|p| {
                         p.with_scratch(output.len(), |out| {
-                            let layout =
-                                leto::Layout::c_contiguous(modes.shape()).expect("validated modes");
                             self.type2_view_into(
                                 positions,
                                 ArrayView3::new(layout, input),

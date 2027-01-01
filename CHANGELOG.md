@@ -6,6 +6,8 @@
 
 ### Fixed
 
+- Respect offset and strided Leto volumes in typed transforms. Reject overlapping forward output before writing.
+
 - Reject overflowing CPU plan dimensions before creating deconvolution or FFT storage.
 - Reuse Mnemosyne grids, interpolation weights and sorting records in both ranks.
   Borrow contiguous complex inputs and write Leto results directly.

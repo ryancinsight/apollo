@@ -2,6 +2,12 @@
 
 ## #860 CPU NUFFT storage [patch]
 
+Review exposed a double offset when wrapping already trimmed Leto slices.
+Rebuild their packed layout at offset zero. The old conversion path also
+panicked for valid strided output (#864). Logical iteration now preserves
+padding and rejects aliasing. Keep the public axis_deconv result type
+unchanged and share its formula with the plan-owned storage builder.
+
 On 29935367 warm forward, inverse, caller-owned forward and caller-owned
 inverse calls made 3/3/1/1 allocations for a line and 6/6/1/1 for a volume.
 The same worker-local allocator probes now measure 1/1/0/0 for each rank

@@ -173,7 +173,8 @@ impl NufftPlan3D {
                 ),
             });
         }
-        let layout = output.layout();
+        // as_slice_mut already applies the backing offset.
+        let layout = leto::Layout::c_contiguous(output.shape()).expect("validated shape");
         if let (Some(input), Some(out)) = (
             T::as_c64_slice(values),
             output.as_slice_mut().and_then(T::as_c64_slice_mut),
@@ -189,6 +190,13 @@ impl NufftPlan3D {
             );
             return Ok(());
         }
+        let slots = output.try_iter_mut().map_err(|err| {
+            ApolloError::validation(
+                "output_layout",
+                err.to_string(),
+                "distinct writable elements",
+            )
+        })?;
         let size_vals = values.len();
         let size_out = self.grid.nx * self.grid.ny * self.grid.nz;
 
@@ -216,17 +224,8 @@ impl NufftPlan3D {
                             &mut output64,
                         );
 
-                        for (slot, value) in output
-                            .as_slice_mut()
-                            .expect("contiguous output")
-                            .iter_mut()
-                            .zip(
-                                output64
-                                    .as_slice()
-                                    .expect("contiguous output64")
-                                    .iter()
-                                    .copied(),
-                            )
+                        for (slot, value) in
+                            slots.zip(output64.as_slice().expect("packed output").iter().copied())
                         {
                             *slot = T::from_cpu(value);
                         }

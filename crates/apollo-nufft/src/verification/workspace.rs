@@ -246,3 +246,71 @@ fn rejects_expanded_length_before_planning() {
         2,
     );
 }
+
+#[test]
+fn dense_offset_volume() {
+    check_volume_layout(1);
+}
+#[test]
+fn strided_volume() {
+    check_volume_layout(2);
+}
+fn check_volume_layout(step: usize) {
+    use apollo_fft::CpuStorage;
+    use leto::Storage;
+    let _trace = trace();
+    let arrange = info_span!("arrange").entered();
+    let plan = NufftPlan3D::new(grid(), 2, 3);
+    let positions = crate::position3_from_metres(&[(-0.125, 0.25, 0.375), (0.5, -0.125, 0.25)]);
+    let values = [Complex64::new(1., -0.5), Complex64::new(-2., 1.)];
+    let expected = plan.type1(positions, &values);
+    let reference = plan.type2(positions, &expected);
+    let marker = Complex64::new(123., -456.);
+    let stride = isize::try_from(step).expect("small");
+    let layout = leto::Layout::try_new([3, 4, 5], [20 * stride, 5 * stride, stride], 1)
+        .expect("legal layout");
+    let mut output = leto::Array3::new(layout, leto::VecStorage::new(vec![marker; 60 * step + 2]))
+        .expect("padded volume");
+    let mut scratch = leto::Array3::zeros([8, 8, 16]);
+    let [mut wx, mut wy, mut wz] = [[0.; 7]; 3];
+    let profile = <Complex64 as CpuStorage<Complex64>>::PROFILE;
+    drop(arrange);
+    let act = info_span!("act").entered();
+    let overlap = leto::Layout::try_new([3, 4, 5], [0, 5, 1], 0).expect("broadcast layout");
+    let mut invalid = leto::Array3::new(overlap, leto::VecStorage::new(vec![marker; 20]))
+        .expect("broadcast volume");
+    let rejected = plan.type1_typed_into(
+        positions,
+        &values,
+        &mut scratch,
+        &mut wx,
+        &mut wy,
+        &mut wz,
+        &mut invalid,
+        profile,
+    );
+    plan.type1_typed_into(
+        positions,
+        &values,
+        &mut scratch,
+        &mut wx,
+        &mut wy,
+        &mut wz,
+        &mut output,
+        profile,
+    )
+    .expect("forward");
+    let mut samples = [marker; 2];
+    plan.type2_typed_into(positions, &output, &mut samples, profile)
+        .expect("inverse");
+    drop(act);
+    let _assert = info_span!("assert").entered();
+    assert!(rejected.is_err());
+    assert_eq!(invalid.storage().as_slice(), [marker; 20]);
+    assert_eq!(samples, reference.as_slice());
+    let mut backing = vec![marker; 60 * step + 2];
+    for (i, &v) in expected.iter().enumerate() {
+        backing[1 + i * step] = v;
+    }
+    assert_eq!(output.storage().as_slice(), backing);
+}

@@ -2,6 +2,8 @@
 
 Active targets **apollo-fft 0.35.2** and **apollo-nufft 0.16.2** [patch]
 
+- [x] [patch] #864 verify dense offsets, stride gaps and overlapping output rejection.
+
 - [x] [patch] #860 validate support, radix, volume and byte limits before planning.
 - [x] [patch] #860 exercise both CPU ranks on warm workers and release/refill.
 - [ ] [patch] Qualify the remaining GPU and public result storage paths with Mnemosyne.
