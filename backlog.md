@@ -1,5 +1,10 @@
 # Apollo Backlog
 
+## Device verification
+
+- [x] [patch] Reject missing mandatory STFT and Wavelet devices (#842).
+- [ ] [arch] Review shared adapter admission across the other transforms (#843).
+
 ## Wavelet storage
 
 - [x] [patch] Check CWT layouts and embedding lengths. Reuse spectrum and row storage (#838, #839, #840). See [CWT qualification](gap_audit.md#continuous-wavelet-storage).

@@ -11,7 +11,8 @@ pub(super) fn backend() -> Option<StftWgpuBackend> {
         required_device_limits(),
     ) {
         Ok(device) => Some(StftWgpuBackend::new(device)),
-        Err(hephaestus_core::HephaestusError::AdapterUnavailable { .. }) => None,
+        Err(hephaestus_core::HephaestusError::AdapterUnavailable { .. })
+            if std::env::var_os("HEPHAESTUS_WGPU_REQUIRE_DEVICE").is_none() => None,
         Err(error) => panic!("STFT GPU verification requires a working provider: {error}"),
     }
 }

@@ -57,10 +57,28 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install --yes --no-install-recommends libvulkan1 mesa-vulkan-drivers
+      - name: Verify optional and mandatory adapter absence
+        shell: bash
+        run: |
+          set -euo pipefail
+          # DX12 is unavailable on this Linux job even with Mesa installed.
+          export WGPU_BACKEND=dx12
+          for pair in apollo-stft:stft_wgpu_forward_matches_cpu apollo-wavelet:typed_leto_forward_and_inverse_match_typed_slice_when_device_exists; do
+            package=${pair%:*}
+            args=(test --locked -p "$package" --features wgpu --lib "${pair#*:}")
+            env -u HEPHAESTUS_WGPU_REQUIRE_DEVICE cargo "${args[@]}"
+            if output=$(cargo "${args[@]}" 2>&1); then
+              echo "$package accepted a missing mandatory adapter" >&2
+              exit 1
+            fi
+            printf '%s\n' "$output"
+            grep -Fq 'GPU verification requires a working provider: no compatible accelerator adapter available' <<<"$output"
+            grep -Fq 'test result: FAILED. 0 passed; 1 failed' <<<"$output"
+          done
       - name: Test retained, multidimensional, and selected-axis transforms
         run: |
           cargo test --locked -p apollo-fft --features wgpu,cuda --lib infrastructure::transport
-          cargo test --locked -p apollo-stft -p apollo-nufft -p apollo-validation --features apollo-stft/wgpu,apollo-nufft/wgpu
+          cargo test --locked -p apollo-stft -p apollo-nufft -p apollo-wavelet -p apollo-validation --features apollo-stft/wgpu,apollo-nufft/wgpu,apollo-wavelet/wgpu
           cargo check --locked -p apollo-fft --features wgpu --bench fft_prepared
 
   scope:

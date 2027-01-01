@@ -471,7 +471,7 @@ dependencies = [
 
 [[package]]
 name = "apollo-stft"
-version = "0.17.0"
+version = "0.17.1"
 dependencies = [
  "aequitas",
  "apollo-bench",
@@ -526,7 +526,7 @@ dependencies = [
 
 [[package]]
 name = "apollo-wavelet"
-version = "0.17.2"
+version = "0.17.3"
 dependencies = [
  "aequitas",
  "apollo-bench",
