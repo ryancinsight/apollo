@@ -14,6 +14,9 @@
 
 ### Fixed
 
+- #870 reject infinite reconstructed periods and keep CPU NUFFT phase
+  and gridding coordinates finite at extreme physical scales.
+
 - Reject aliasing scratch grids and forward output before writing a 3D transform.
 
 - Respect offset and strided Leto volumes in typed transforms. Reject overlapping forward output before writing.

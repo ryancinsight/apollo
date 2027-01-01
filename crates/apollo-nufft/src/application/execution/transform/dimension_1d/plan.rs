@@ -145,7 +145,7 @@ impl NufftPlan1D {
             |i, x| (x, values[i]),
             |sorted_points| {
                 for &(x, value, _) in sorted_points {
-                    let t = self.m as f64 * x / self.domain.length_base();
+                    let t = super::super::phase::coordinate(self.m, x, self.domain.length_base());
                     let m0 = t.round() as i64;
                     let d = t - m0 as f64;
                     for p in -w..=w {
@@ -249,7 +249,8 @@ impl NufftPlan1D {
             |i, x| (i, x),
             |sorted_points| {
                 for &(original_index, x_mod, _) in sorted_points {
-                    let t = self.m as f64 * x_mod / self.domain.length_base();
+                    let t =
+                        super::super::phase::coordinate(self.m, x_mod, self.domain.length_base());
                     let m0 = t.round() as i64;
                     let d = t - m0 as f64;
 

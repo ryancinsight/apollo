@@ -77,9 +77,9 @@ impl NufftPlan3D {
             self.w,
             |sorted_points| {
                 for point in sorted_points {
-                    let tx = self.mx as f64 * point.x / lx;
-                    let ty = self.my as f64 * point.y / ly;
-                    let tz = self.mz as f64 * point.z / lz;
+                    let tx = super::super::phase::coordinate(self.mx, point.x, lx);
+                    let ty = super::super::phase::coordinate(self.my, point.y, ly);
+                    let tz = super::super::phase::coordinate(self.mz, point.z, lz);
                     let m0x = tx.round() as i64;
                     let m0y = ty.round() as i64;
                     let m0z = tz.round() as i64;

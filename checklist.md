@@ -2,6 +2,9 @@
 
 Active targets **apollo-fft 0.35.3** and **apollo-nufft 0.16.2** [patch]
 
+- [x] [patch] #870 validate period reconstruction and CPU phase scaling
+  across scalar, Hermes and gridded transforms.
+
 - [x] [patch] #867 check offset and reverse-stride full inverse spectra
   across ranks one through three with logical-size Mnemosyne staging.
 - [x] [patch] #867 exclude upper placeholders on strided split routes.

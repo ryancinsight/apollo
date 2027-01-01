@@ -1,8 +1,9 @@
 //! Exact direct and fast 1D NUFFT executions.
 
+use super::super::phase::{synthesis, Phase};
 use super::{array1_from_vec, NufftComplexStorage, NufftPlan1D, DIRECT_PAR_OP_THRESHOLD};
 use crate::domain::metadata::base_view::metre_values;
-use crate::domain::metadata::grid::{full_turn_radians, radians_per_metre, UniformDomain1D};
+use crate::domain::metadata::grid::UniformDomain1D;
 use crate::infrastructure::kernel::kaiser_bessel::fft_signed_index;
 use crate::DEFAULT_NUFFT_OVERSAMPLING;
 use aequitas::systems::si::quantities::Length;
@@ -50,52 +51,51 @@ pub(crate) fn nufft_type1_1d_metres(
         values.len(),
         "positions/value length mismatch"
     );
-    let two_pi_over_l = radians_per_metre(domain.length_base());
+    let phase = Phase::new(domain.length_base());
     super::super::workspace::check_grid(domain.n);
     let mut output = vec![Complex64::new(0.0, 0.0); domain.n];
     let work_items = domain.n.saturating_mul(positions.len());
     if work_items >= DIRECT_PAR_OP_THRESHOLD {
         let value_lanes = interleaved_lanes(values);
         output.par_mut().enumerate(|k, value| {
-            *value =
-                nufft_type1_coefficient_hermes(k, positions, value_lanes, domain.n, two_pi_over_l);
+            *value = nufft_type1_coefficient_hermes(k, positions, value_lanes, domain.n, phase);
         });
     } else {
         output.iter_mut().enumerate().for_each(|(k, value)| {
-            *value = nufft_type1_coefficient(k, positions, values, domain.n, two_pi_over_l);
+            *value = nufft_type1_coefficient(k, positions, values, domain.n, phase);
         });
     }
     array1_from_vec(output)
 }
 
-pub(crate) fn nufft_type1_coefficient(
+pub(super) fn nufft_type1_coefficient(
     k: usize,
     positions: &[f64],
     values: &[Complex64],
     n_out: usize,
-    two_pi_over_l: f64,
+    phase: Phase,
 ) -> Complex64 {
     let k_signed = fft_signed_index(k, n_out);
     positions
         .iter()
         .zip(values.iter())
         .fold(Complex64::new(0.0, 0.0), |acc, (&x, &value)| {
-            let angle = -two_pi_over_l * k_signed as f64 * x;
+            let angle = -phase.angle(k_signed, x);
             acc + value * Complex64::new(angle.cos(), angle.sin())
         })
 }
 
-pub(crate) fn nufft_type1_coefficient_hermes(
+pub(super) fn nufft_type1_coefficient_hermes(
     k: usize,
     positions: &[f64],
     value_lanes: &[f64],
     n_out: usize,
-    two_pi_over_l: f64,
+    phase: Phase,
 ) -> Complex64 {
     let k_signed = fft_signed_index(k, n_out);
     DIRECT_WEIGHT_LANE_SCRATCH.with(|pool| {
         pool.with_scratch(value_lanes.len(), |weight_lanes| {
-            fill_type1_weight_lanes(weight_lanes, positions, k_signed, two_pi_over_l);
+            fill_type1_weight_lanes(weight_lanes, positions, k_signed, phase);
             let (re, im) = hermes_simd::interleaved_complex_dot_runtime::<f64, false>(
                 value_lanes,
                 weight_lanes,
@@ -116,7 +116,7 @@ pub(crate) fn nufft_type2_sample(
         .enumerate()
         .fold(Complex64::new(0.0, 0.0), |acc, (k, &value)| {
             let k_signed = fft_signed_index(k, domain.n);
-            let angle = full_turn_radians() * k_signed as f64 * x / domain.length_base();
+            let angle = synthesis(k_signed, x, domain.length_base());
             acc + value * Complex64::new(angle.cos(), angle.sin())
         })
 }
@@ -177,24 +177,24 @@ pub(crate) fn interleaved_lanes(values: &[Complex64]) -> &[f64] {
     eunomia::layout::cast_slice(values)
 }
 
-pub(crate) fn fill_type1_weight_lanes(
+pub(super) fn fill_type1_weight_lanes(
     lanes: &mut [f64],
     positions: &[f64],
     k_signed: i64,
-    two_pi_over_l: f64,
+    phase: Phase,
 ) {
     for (&x, lane_pair) in positions.iter().zip(lanes.chunks_exact_mut(2)) {
-        let angle = -two_pi_over_l * k_signed as f64 * x;
+        let angle = -phase.angle(k_signed, x);
         lane_pair[0] = angle.cos();
         lane_pair[1] = angle.sin();
     }
 }
 
 pub(crate) fn fill_type2_weight_lanes(lanes: &mut [f64], x: f64, domain: UniformDomain1D) {
-    let two_pi_over_l = radians_per_metre(domain.length_base());
+    let phase = Phase::new(domain.length_base());
     for (k, lane_pair) in lanes.chunks_exact_mut(2).enumerate() {
         let k_signed = fft_signed_index(k, domain.n);
-        let angle = two_pi_over_l * k_signed as f64 * x;
+        let angle = phase.angle(k_signed, x);
         lane_pair[0] = angle.cos();
         lane_pair[1] = angle.sin();
     }

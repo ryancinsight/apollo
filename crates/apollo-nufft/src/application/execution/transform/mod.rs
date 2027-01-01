@@ -4,4 +4,5 @@
 pub mod dimension_1d;
 /// 3D Type-1 NUFFT.
 pub mod dimension_3d;
+mod phase;
 mod workspace;

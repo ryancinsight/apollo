@@ -36,8 +36,9 @@ mod tests;
 mod type1;
 mod type2;
 
+use super::phase::Phase;
 use crate::domain::metadata::base_view::position3_metres;
-use crate::domain::metadata::grid::{radians_per_metre, SamplePosition3D, UniformGrid3D};
+use crate::domain::metadata::grid::{SamplePosition3D, UniformGrid3D};
 use apollo_fft::{ApolloError, ApolloResult, CpuStorage, FftPlan1D, PrecisionProfile, Shape1D};
 use eunomia::Complex64;
 use leto::{Array3, ArrayView3, ArrayViewMut3};
@@ -364,9 +365,9 @@ pub fn nufft_type1_3d(
     );
     let positions = position3_metres(positions);
     let (lx, ly, lz) = grid.lengths_base();
-    let two_pi_lx = radians_per_metre(lx);
-    let two_pi_ly = radians_per_metre(ly);
-    let two_pi_lz = radians_per_metre(lz);
+    let phase_x = Phase::new(lx);
+    let phase_y = Phase::new(ly);
+    let phase_z = Phase::new(lz);
 
     super::workspace::check_volume([grid.nx, grid.ny, grid.nz]);
     Array3::from_shape_fn([grid.nx, grid.ny, grid.nz], |[kx, ky, kz]| {
@@ -376,9 +377,9 @@ pub fn nufft_type1_3d(
         positions.iter().zip(values.iter()).fold(
             Complex64::new(0.0, 0.0),
             |acc, (&(x, y, z), &value)| {
-                let angle = -(two_pi_lx * kx_signed as f64 * x
-                    + two_pi_ly * ky_signed as f64 * y
-                    + two_pi_lz * kz_signed as f64 * z);
+                let angle = -(phase_x.angle(kx_signed, x)
+                    + phase_y.angle(ky_signed, y)
+                    + phase_z.angle(kz_signed, z));
                 acc + value * Complex64::new(angle.cos(), angle.sin())
             },
         )
@@ -399,9 +400,9 @@ pub fn nufft_type2_3d(
     );
     let positions = position3_metres(positions);
     let (lx, ly, lz) = grid.lengths_base();
-    let two_pi_lx = radians_per_metre(lx);
-    let two_pi_ly = radians_per_metre(ly);
-    let two_pi_lz = radians_per_metre(lz);
+    let phase_x = Phase::new(lx);
+    let phase_y = Phase::new(ly);
+    let phase_z = Phase::new(lz);
 
     positions
         .iter()
@@ -410,9 +411,9 @@ pub fn nufft_type2_3d(
             for kx in 0..grid.nx {
                 for ky in 0..grid.ny {
                     for kz in 0..grid.nz {
-                        let angle = two_pi_lx * fft_signed_index(kx, grid.nx) as f64 * x
-                            + two_pi_ly * fft_signed_index(ky, grid.ny) as f64 * y
-                            + two_pi_lz * fft_signed_index(kz, grid.nz) as f64 * z;
+                        let angle = phase_x.angle(fft_signed_index(kx, grid.nx), x)
+                            + phase_y.angle(fft_signed_index(ky, grid.ny), y)
+                            + phase_z.angle(fft_signed_index(kz, grid.nz), z);
                         acc += modes[[kx, ky, kz]] * Complex64::new(angle.cos(), angle.sin());
                     }
                 }

@@ -1,5 +1,16 @@
 # Apollo gap audit
 
+## #870 Periodic NUFFT coordinates [patch]
+
+At 41205a8a a positive step could reconstruct an infinite period, and
+direct singleton DC and quarter-turn probes produced NaN. A separate
+fast-path comparison failed when oversampled coordinates overflowed.
+Use the same Gaia displacement for admission and period queries.
+Direct phases reduce whole turns when needed. Gridding divides before
+scaling if the intermediate product overflows. The CPU checks include
+the minimum positive binary64 step and the last finite power-of-two
+subdivision of MAX. No GPU execution is implied.
+
 ## #867 Owned full inverse staging [patch]
 
 At e5acb17e a reversed three-bin Leto line panicked on a contiguity
