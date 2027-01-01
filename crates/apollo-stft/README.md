@@ -19,6 +19,10 @@ Blackman, Tukey) through `StftPlan::with_window`, or caller-supplied values
 through `StftPlan::with_window_values`; one window serves both analysis and
 synthesis.
 
+Both `FrameLength` and `HopLength` require positive counts, including
+when decoded from a serialized `StftConfig`. The plan also checks that
+the hop does not exceed the frame.
+
 ## Mathematical Contract
 
 Forward STFT uses centered frames. Each frame is multiplied by the plan's window

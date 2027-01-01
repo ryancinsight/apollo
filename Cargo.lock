@@ -471,7 +471,7 @@ dependencies = [
 
 [[package]]
 name = "apollo-stft"
-version = "0.17.5"
+version = "0.17.6"
 dependencies = [
  "aequitas",
  "apollo-bench",
@@ -487,6 +487,7 @@ dependencies = [
  "moirai-runtime",
  "proptest",
  "serde",
+ "serde_json",
  "thiserror",
  "tracing",
  "tracing-subscriber",
