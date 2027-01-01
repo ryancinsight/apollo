@@ -54,6 +54,7 @@ pub fn release_thread_local_scratch() {
     RELEASES.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
     ensure_registered();
     super::mixed_radix::release_thread_local_scratch();
+    crate::domain::storage::scalar::release_idle_scratch();
 }
 
 /// How many times the release ran in this process.

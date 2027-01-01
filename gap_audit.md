@@ -1,5 +1,14 @@
 # Apollo gap audit
 
+## Idle CPU staging [patch] — #874
+
+On 41205a8a both explicit release and Moirai idle leave real input and
+output capacities at (17, 31). The common FFT hook now releases all four
+unbounded CpuElement pools on the calling thread. Their provision is zero
+and Mnemosyne skips live slots. Public tests check both families, values
+across reentrant release, remote isolation and zero idle capacity.
+Capacity checks alone cannot identify the allocator behind the pools.
+
 ## #867 Owned full inverse staging [patch]
 
 At e5acb17e a reversed three-bin Leto line panicked on a contiguity

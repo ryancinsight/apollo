@@ -2,6 +2,13 @@
 
 ## [Unreleased]
 
+## [apollo-fft 0.35.4] - Unreleased
+
+### Fixed
+
+- #874 Release idle real and complex CPU input and output scratch at FFT
+  quiescence and worker idle, preserving live borrows and other threads.
+
 ## [apollo-fft 0.35.3] - Unreleased
 
 ### Fixed
