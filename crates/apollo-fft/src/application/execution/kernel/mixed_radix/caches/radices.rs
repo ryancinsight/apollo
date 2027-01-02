@@ -1,7 +1,7 @@
 //! The 2-3-smooth radix factorization cache: one lowered radix list per length.
 
 use super::super::super::radix_shape::factorize_composite as factorize_prime23;
-use super::tables::{shared_table, LocalTable, SharedTable};
+use super::tables::{local_insert_pruned, prune_expired, shared_table, LocalTable, SharedTable};
 use rustc_hash::FxHashMap;
 use std::cell::RefCell;
 use std::sync::{Arc, Weak};
@@ -41,17 +41,32 @@ pub(crate) fn cached_prime23_radices(n: usize) -> Option<Arc<[usize]>> {
             if let Some(radices) = index.get(&n).cloned().and_then(upgrade_index) {
                 radices
             } else {
+                prune_expired(&mut index);
                 index.insert(n, downgrade_index(new_radices.as_ref()));
                 new_radices
             }
         }
     };
     TL_PRIME23_RADIX.with(|cache| {
-        cache
-            .borrow_mut()
-            .insert(n, downgrade_index(radices.as_ref()))
+        local_insert_pruned(
+            &mut cache.borrow_mut(),
+            n,
+            downgrade_index(radices.as_ref()),
+        );
     });
     radices
+}
+
+pub(super) fn prune_thread_local() {
+    TL_PRIME23_RADIX.with(|cache| prune_expired(&mut cache.borrow_mut()));
+}
+
+#[cfg(test)]
+pub(super) fn test_contains_key(n: usize) -> (bool, bool) {
+    (
+        PRIME23_RADIX_CACHE.read().contains_key(&n),
+        TL_PRIME23_RADIX.with(|c| c.borrow().contains_key(&n)),
+    )
 }
 
 fn upgrade_index(index: RadixIndex) -> Option<Option<Arc<[usize]>>> {

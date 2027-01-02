@@ -23,10 +23,13 @@ thread_local! {
 #[inline]
 pub(crate) fn cached_coprime_factors(n: usize) -> Option<(usize, usize)> {
     if n < FLAT_CACHE_LIMIT {
-        if let Some(v) = COPRIME_FACTORS_FLAT[n].get() {
-            return *v;
-        }
-    } else if let Some(v) = TL_COPRIME_FACTORS.with(|c| c.borrow().get(&n).copied()) {
+        return *COPRIME_FACTORS_FLAT[n].get_or_init(|| {
+            #[cfg(feature = "cache-profiling")]
+            super::profiler::get().coprime_factors.miss();
+            coprime_factors(n)
+        });
+    }
+    if let Some(v) = TL_COPRIME_FACTORS.with(|c| c.borrow().get(&n).copied()) {
         #[cfg(feature = "cache-profiling")]
         super::profiler::get().coprime_factors.tl_hit();
         return v;
@@ -44,10 +47,14 @@ pub(crate) fn cached_coprime_factors(n: usize) -> Option<(usize, usize)> {
             *COPRIME_FACTORS_CACHE.write().entry(n).or_insert(result)
         }
     };
-    if n < FLAT_CACHE_LIMIT {
-        COPRIME_FACTORS_FLAT[n].get_or_init(|| v);
-    } else {
-        TL_COPRIME_FACTORS.with(|c| c.borrow_mut().insert(n, v));
-    }
+    TL_COPRIME_FACTORS.with(|c| c.borrow_mut().insert(n, v));
     v
+}
+
+#[cfg(test)]
+pub(super) fn test_contains_key(n: usize) -> (bool, bool) {
+    (
+        COPRIME_FACTORS_CACHE.read().contains_key(&n),
+        TL_COPRIME_FACTORS.with(|c| c.borrow().contains_key(&n)),
+    )
 }
