@@ -15,11 +15,12 @@ pub(crate) use state::CompositeState;
 
 pub(crate) fn release_thread_local_scratch() {
     cache::release_thread_local_scratch();
+    adaptive::release_thread_local_scratch();
 }
 
 #[cfg(test)]
 pub(crate) fn thread_local_scratch_capacity() -> usize {
-    cache::thread_local_scratch_capacity()
+    cache::thread_local_scratch_capacity() + adaptive::thread_local_scratch_capacity()
 }
 
 /// Execute a fused multi-stage Stockham composite pass over all output groups.

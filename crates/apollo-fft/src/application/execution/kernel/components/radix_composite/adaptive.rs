@@ -116,6 +116,26 @@ impl Drop for ArenaGuard {
     }
 }
 
+/// Releases the fused composite bump arena backing storage when no reservation
+/// is currently live on this thread.
+pub(super) fn release_thread_local_scratch() {
+    // SAFETY: inspects `top` through the raw pointer without forming `&mut`
+    // while a reservation is active (`top != 0`), keeping aliasing sound even
+    // if invoked during an active borrow.
+    COMPOSE_ARENA.with(|cell| unsafe {
+        let arena = cell.get();
+        if (*arena).top == 0 {
+            (*arena).buf = Vec::new();
+        }
+    });
+}
+
+#[cfg(test)]
+pub(super) fn thread_local_scratch_capacity() -> usize {
+    // SAFETY: reads only `buf.capacity()` metadata through the raw pointer.
+    COMPOSE_ARENA.with(|cell| unsafe { (*cell.get()).buf.capacity() })
+}
+
 fn composite_adaptive_scratch_size_elems(radices: &[usize], prev_len: usize) -> usize {
     if radices.len() <= 1 {
         return 0;
@@ -329,5 +349,26 @@ mod arena_tests {
             // A reservation far past the current capacity while `top != 0`.
             arena.reserve::<f64>(1 << 20);
         }
+    }
+
+    #[test]
+    fn crate_release_reclaims_idle_compose_arena_only() {
+        crate::release_thread_local_scratch();
+        {
+            // SAFETY: closure-confined arena borrow, no re-entry.
+            let (_ptr, saved) = COMPOSE_ARENA.with(|cell| unsafe {
+                let arena = &mut *cell.get();
+                arena.reserve::<f64>(64);
+                arena.alloc::<f64>(64)
+            });
+            let _guard = ArenaGuard(saved);
+            let cap_while_live = crate::thread_local_scratch_capacity();
+            assert!(cap_while_live > 0);
+            // Active reservation must NOT be dropped under live guard.
+            crate::release_thread_local_scratch();
+            assert_eq!(crate::thread_local_scratch_capacity(), cap_while_live);
+        }
+        crate::release_thread_local_scratch();
+        assert_eq!(crate::thread_local_scratch_capacity(), 0);
     }
 }
