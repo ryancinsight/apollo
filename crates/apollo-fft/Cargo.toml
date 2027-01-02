@@ -1,6 +1,6 @@
 [package]
 name = "apollo-fft"
-version = "0.35.1"
+version = "0.35.2"
 rust-version.workspace = true
 edition = "2021"
 license = "MIT"
