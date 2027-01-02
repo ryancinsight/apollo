@@ -1,0 +1,138 @@
+name: Stage provider runtime alignment
+
+on:
+  push:
+    branches: [fix/provider-runtime-833]
+
+permissions:
+  contents: write
+
+jobs:
+  stage:
+    if: github.event.head_commit.message == 'ci(provider): stage registry-backed Apollo alignment'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: dtolnay/rust-toolchain@4cda84d5c5c54efe2404f9d843567869ab1699d4
+        with:
+          toolchain: "1.97.0"
+      - name: Apply exact provider and release-line changes
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+
+          def replace_once(path: Path, old: str, new: str) -> None:
+              text = path.read_text()
+              if text.count(old) != 1:
+                  raise SystemExit(f"{path}: expected one {old!r}, found {text.count(old)}")
+              path.write_text(text.replace(old, new, 1))
+
+          root = Path("Cargo.toml")
+          for old, new in [
+              ('hermes-simd = { version = "0.13.0" }',
+               'hermes-simd = { version = "0.14.0" }'),
+              ('leto = { version = "0.58.0" }',
+               'leto = { version = "0.60.0" }'),
+              ('leto-ops = { version = "0.63.0" }',
+               'leto-ops = { version = "0.66.0" }'),
+              ('hephaestus-wgpu = { version = "0.51.0" }',
+               'hephaestus-wgpu = { version = "0.53.0" }'),
+              ('hephaestus-core = { version = "0.53.0" }',
+               'hephaestus-core = { version = "0.55.0" }'),
+              ('hephaestus-cuda = { version = "0.51.0" }',
+               'hephaestus-cuda = { version = "0.53.0" }'),
+              ('moirai = { package = "moirai-runtime", version = "0.12.1", features = ["melinoe"] }',
+               'moirai = { package = "moirai-runtime", version = "0.15.0", features = ["melinoe"] }'),
+          ]:
+              replace_once(root, old, new)
+
+          versions = {
+              "apollo-leto-interop": ("0.25.0", "0.26.0"),
+              "apollo-fft": ("0.36.0", "0.37.0"),
+              "apollo-czt": ("0.18.0", "0.19.0"),
+              "apollo-dctdst": ("0.18.0", "0.19.0"),
+              "apollo-dht": ("0.18.0", "0.19.0"),
+              "apollo-gft": ("0.18.0", "0.19.0"),
+              "apollo-radon": ("0.18.0", "0.19.0"),
+              "apollo-stft": ("0.18.1", "0.19.0"),
+              "apollo-wavelet": ("0.18.0", "0.19.0"),
+              "apollo-frft": ("0.17.0", "0.18.0"),
+              "apollo-fwht": ("0.17.0", "0.18.0"),
+              "apollo-ntt": ("0.17.0", "0.18.0"),
+              "apollo-nufft": ("0.17.0", "0.18.0"),
+              "apollo-qft": ("0.17.0", "0.18.0"),
+              "apollo-sft": ("0.17.0", "0.18.0"),
+              "apollo-hilbert": ("0.20.0", "0.21.0"),
+              "apollo-mellin": ("0.19.0", "0.20.0"),
+              "apollo-sdft": ("0.16.0", "0.17.0"),
+              "apollo-sht": ("0.16.0", "0.17.0"),
+              "apollo-validation": ("0.12.0", "0.13.0"),
+          }
+          for package, (old, new) in versions.items():
+              replace_once(
+                  Path("crates") / package / "Cargo.toml",
+                  f'version = "{old}"',
+                  f'version = "{new}"',
+              )
+
+          manifests = list(Path("crates").glob("*/Cargo.toml"))
+          for path in manifests:
+              text = path.read_text()
+              original = text
+              for package, (old, new) in versions.items():
+                  pattern = re.compile(
+                      rf'({re.escape(package)}\s*=\s*\{{\s*version\s*=\s*"){re.escape(old)}(")'
+                  )
+                  text = pattern.sub(rf'\g<1>{new}\g<2>', text)
+              if text != original:
+                  path.write_text(text)
+          PY
+      - name: Generate and qualify the public lock
+        shell: bash
+        run: |
+          set -euo pipefail
+          cargo generate-lockfile
+          cargo metadata --locked --format-version=1 >/dev/null
+          ! grep -Eq '^source = "(git\+|path\+)' Cargo.lock
+          for features in default all; do
+            args=(--workspace --locked --edges normal --prefix none --format '{p}' --color never)
+            [[ "$features" == all ]] && args+=(--all-features)
+            cargo tree "${args[@]}" > "target/provider-${features}.txt"
+            python3 - "target/provider-${features}.txt" <<'PY'
+          from collections import defaultdict
+          from pathlib import Path
+          import sys
+          ids = defaultdict(set)
+          for line in Path(sys.argv[1]).read_text().splitlines():
+              identity = line.removesuffix(" (*)")
+              name = identity.split()[0]
+              if (name in {"aequitas", "mnemosyne-memory", "hermes-simd", "leto", "leto-ops"}
+                      or name.startswith("moirai-") or name.startswith("hephaestus-")):
+                  ids[name].add(identity)
+          split = {name: sorted(found) for name, found in ids.items() if len(found) != 1}
+          if split:
+              raise SystemExit(f"split providers: {split}")
+          required = {"mnemosyne-memory", "hermes-simd", "leto", "leto-ops",
+                      "moirai-runtime", "moirai-core", "moirai-executor"}
+          missing = required - ids.keys()
+          if missing:
+              raise SystemExit(f"missing providers: {sorted(missing)}")
+          PY
+          done
+          cargo test --locked -p apollo-leto-interop
+          cargo test --locked -p apollo-fft
+      - name: Commit the qualified candidate
+        shell: bash
+        run: |
+          set -euo pipefail
+          git config user.name github-actions
+          git config user.email 41898282+github-actions[bot]@users.noreply.github.com
+          git rm .github/workflows/provider-runtime-stage.yml
+          git add Cargo.toml Cargo.lock crates
+          git diff --cached --check
+          git commit -m "fix(provider): align Apollo transforms on the shared runtime"
+          git push origin HEAD:fix/provider-runtime-833
