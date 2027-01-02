@@ -90,6 +90,12 @@ jobs:
                   text = pattern.sub(rf'\g<1>{new}\g<2>', text)
               if text != original:
                   path.write_text(text)
+
+          replace_once(
+              Path("crates/apollo-validation/Cargo.toml"),
+              'apollo-stft = { version = "0.18.0"',
+              'apollo-stft = { version = "0.19.0"',
+          )
           PY
       - name: Generate and qualify the public lock
         shell: bash
