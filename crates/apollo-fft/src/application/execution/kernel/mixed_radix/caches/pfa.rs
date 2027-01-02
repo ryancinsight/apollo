@@ -1,6 +1,9 @@
 //! Weak index for Good-Thomas CRT permutation tables.
 
-use super::tables::{shared_table, LocalTable, SharedTable};
+use super::tables::{
+    global_get_or_insert_weak, local_insert_pruned, prune_expired, shared_table, LocalTable,
+    SharedTable,
+};
 use rustc_hash::FxHashMap;
 use std::cell::RefCell;
 use std::sync::{Arc, Weak};
@@ -33,24 +36,32 @@ pub(crate) fn cached_pfa_perm(n1: usize, n2: usize) -> Arc<PfaPermutation> {
     #[cfg(feature = "cache-profiling")]
     super::profiler::get().pfa_perm.global_hit();
     if let Some(tables) = PFA_PERM_CACHE.read().get(&key).and_then(Weak::upgrade) {
-        TL_PFA_PERM.with(|cache| cache.borrow_mut().insert(key, Arc::downgrade(&tables)));
+        TL_PFA_PERM.with(|cache| {
+            local_insert_pruned(&mut cache.borrow_mut(), key, Arc::downgrade(&tables));
+        });
         return tables;
     }
 
     #[cfg(feature = "cache-profiling")]
     super::profiler::get().pfa_perm.miss();
     let built = Arc::new(build_pfa_perm(n1, n2));
-    let tables = {
-        let mut cache = PFA_PERM_CACHE.write();
-        if let Some(tables) = cache.get(&key).and_then(Weak::upgrade) {
-            tables
-        } else {
-            cache.insert(key, Arc::downgrade(&built));
-            built
-        }
-    };
-    TL_PFA_PERM.with(|cache| cache.borrow_mut().insert(key, Arc::downgrade(&tables)));
+    let tables = global_get_or_insert_weak(&PFA_PERM_CACHE, key, built);
+    TL_PFA_PERM.with(|cache| {
+        local_insert_pruned(&mut cache.borrow_mut(), key, Arc::downgrade(&tables));
+    });
     tables
+}
+
+pub(super) fn prune_thread_local() {
+    TL_PFA_PERM.with(|cache| prune_expired(&mut cache.borrow_mut()));
+}
+
+#[cfg(test)]
+pub(super) fn test_contains_key(key: (usize, usize)) -> (bool, bool) {
+    (
+        PFA_PERM_CACHE.read().contains_key(&key),
+        TL_PFA_PERM.with(|c| c.borrow().contains_key(&key)),
+    )
 }
 
 fn extended_gcd(a: usize, b: usize) -> (usize, i64, i64) {

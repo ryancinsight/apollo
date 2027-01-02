@@ -1,4 +1,4 @@
-mod bluestein_cache;
+pub(crate) mod bluestein_cache;
 mod impls;
 pub mod plan_scratch;
 mod rader;

@@ -25,7 +25,7 @@ where
     let m = n - 1;
     let key: BluesteinKey = (m, INVERSE, generator_inverse);
 
-    if let Some(v) = F::tl_get(key).and_then(|entry| entry.upgrade()) {
+    if let Some(v) = F::tl_get(key) {
         return v;
     }
 
@@ -39,15 +39,11 @@ where
     }
 
     let entry = build_bluestein_entry::<F, INVERSE>(n, m, generator_inverse);
-    let v = {
-        let mut write_guard = F::global().write();
-        if let Some(value) = write_guard.get(&key).and_then(std::sync::Weak::upgrade) {
-            value
-        } else {
-            write_guard.insert(key, Arc::downgrade(&entry));
-            entry
-        }
-    };
+    let v = crate::application::execution::kernel::mixed_radix::caches::tables::global_get_or_insert_weak(
+        F::global(),
+        key,
+        entry,
+    );
     F::tl_insert(key, Arc::downgrade(&v));
     v
 }
