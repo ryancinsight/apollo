@@ -1,10 +1,8 @@
-use super::boundary::{
-    dwt_typed_coefficients_to_leto, validate_cwt_output_shape, validate_dwt_output_shapes,
-};
+use super::boundary::{validate_cwt_output_shape, validate_dwt_output_shapes};
 use super::{DwtLetoCoefficients, DwtPlan};
 use crate::domain::contracts::error::{WaveletError, WaveletResult};
-use crate::domain::spectrum::coefficients::DwtCoefficients;
 use crate::CwtPlan;
+use apollo_fft::CpuElement;
 use apollo_fft::{CpuStorage, PrecisionProfile, F16};
 use leto::Array2;
 
@@ -15,7 +13,7 @@ impl DwtPlan {
     /// convert represented input into owner arithmetic and quantize once when
     /// writing caller-owned approximation/detail buffers. `details` is one
     /// flat buffer, finest level first, in the halving shape `(len, levels)`
-    /// fixes — the same layout [`DwtCoefficients`] derives its level slices
+    /// fixes — the same layout [`crate::DwtCoefficients`] derives its level slices
     /// from, so no per-level heap row exists on this path.
     pub fn forward_typed_into<T: WaveletStorage>(
         &self,
@@ -34,17 +32,7 @@ impl DwtPlan {
         profile: PrecisionProfile,
     ) -> WaveletResult<DwtLetoCoefficients<T>> {
         profile.ensure_matches(T::PROFILE, || WaveletError::PrecisionMismatch)?;
-        if signal.shape()[0] == 0 {
-            return Err(WaveletError::EmptySignal);
-        }
-        let signal = apollo_leto_interop::view_cow(&signal);
-        if signal.len() != self.len() {
-            return Err(WaveletError::LengthMismatch);
-        }
-        let mut approximation = vec![T::from_cpu(0.0); self.len() >> self.levels()];
-        let mut details = vec![T::from_cpu(0.0); self.len() - (self.len() >> self.levels())];
-        self.forward_typed_into(signal.as_ref(), &mut approximation, &mut details, profile)?;
-        dwt_typed_coefficients_to_leto(self.len(), self.levels(), &approximation, &details)
+        self.forward_levels(signal)
     }
 
     /// Execute inverse multilevel DWT for `f64`, `f32`, or mixed `F16` storage.
@@ -68,26 +56,13 @@ impl DwtPlan {
         profile: PrecisionProfile,
     ) -> WaveletResult<leto::Array<T, leto::MnemosyneStorage<T>, 1>> {
         profile.ensure_matches(T::PROFILE, || WaveletError::PrecisionMismatch)?;
-        if coefficients.len() != self.len() || coefficients.levels() != self.levels() {
-            return Err(WaveletError::CoefficientShapeMismatch);
-        }
-        let approximation_view = coefficients.approximation().view();
-        if approximation_view.shape()[0] == 0 {
-            return Err(WaveletError::EmptySignal);
-        }
-        let approximation = apollo_leto_interop::view_cow(&approximation_view);
-        let mut details = Vec::with_capacity(self.len() - (self.len() >> self.levels()));
-        for detail in coefficients.details() {
-            let detail_view = detail.view();
-            if detail_view.shape()[0] == 0 {
-                return Err(WaveletError::EmptySignal);
-            }
-            details.extend_from_slice(&apollo_leto_interop::view_cow(&detail_view));
-        }
-        let mut output = vec![T::from_cpu(0.0); self.len()];
-        self.inverse_typed_into(approximation.as_ref(), &details, &mut output, profile)?;
-        apollo_leto_interop::try_array1_from_slice(&output)
-            .ok_or(WaveletError::CoefficientShapeMismatch)
+        self.validate_levels(coefficients)?;
+        f64::with_output_scratch(self.len(), |signal| {
+            self.inverse_levels(coefficients, signal);
+            Ok(leto::Array::from_mnemosyne_shape_fn([self.len()], |[i]| {
+                T::from_cpu(signal[i])
+            }))
+        })
     }
 }
 
@@ -108,20 +83,7 @@ pub trait WaveletStorage: CpuStorage {
         if signal.len() != plan.len() {
             return Err(WaveletError::LengthMismatch);
         }
-        let signal64: Vec<f64> = signal.iter().copied().map(CpuStorage::to_cpu).collect();
-        let coefficients = plan.forward(&signal64)?;
-        for (slot, value) in approximation
-            .iter_mut()
-            .zip(coefficients.approximation().iter().copied())
-        {
-            *slot = Self::from_cpu(value);
-        }
-        for (slot, value) in details
-            .iter_mut()
-            .zip(coefficients.details().iter().copied())
-        {
-            *slot = Self::from_cpu(value);
-        }
+        plan.forward_flat(signal, approximation, details);
         Ok(())
     }
 
@@ -139,18 +101,12 @@ pub trait WaveletStorage: CpuStorage {
         if output.len() != plan.len() {
             return Err(WaveletError::LengthMismatch);
         }
-        let approximation64: Vec<f64> = approximation
-            .iter()
-            .copied()
-            .map(CpuStorage::to_cpu)
-            .collect();
-        let details64: Vec<f64> = details.iter().copied().map(CpuStorage::to_cpu).collect();
-        let coefficients =
-            DwtCoefficients::new(plan.len(), plan.levels(), approximation64, details64)?;
-        let signal = plan.inverse(&coefficients)?;
-        for (slot, value) in output.iter_mut().zip(signal.into_iter()) {
-            *slot = Self::from_cpu(value);
-        }
+        f64::with_output_scratch(plan.len(), |signal| {
+            plan.inverse_flat(approximation, details, signal);
+            for (slot, &value) in output.iter_mut().zip(signal.iter()) {
+                *slot = Self::from_cpu(value);
+            }
+        });
         Ok(())
     }
 
@@ -181,24 +137,6 @@ pub trait WaveletStorage: CpuStorage {
 }
 
 impl WaveletStorage for f64 {
-    fn forward_dwt_into(
-        plan: &DwtPlan,
-        signal: &[Self],
-        approximation: &mut [Self],
-        details: &mut [Self],
-        profile: PrecisionProfile,
-    ) -> WaveletResult<()> {
-        profile.ensure_matches(Self::PROFILE, || WaveletError::PrecisionMismatch)?;
-        validate_dwt_output_shapes(plan, approximation.len(), details.len())?;
-        if signal.len() != plan.len() {
-            return Err(WaveletError::LengthMismatch);
-        }
-        let coefficients = plan.forward(signal)?;
-        approximation.copy_from_slice(coefficients.approximation());
-        details.copy_from_slice(coefficients.details());
-        Ok(())
-    }
-
     fn inverse_dwt_into(
         plan: &DwtPlan,
         approximation: &[Self],
@@ -211,14 +149,7 @@ impl WaveletStorage for f64 {
         if output.len() != plan.len() {
             return Err(WaveletError::LengthMismatch);
         }
-        let coefficients = DwtCoefficients::new(
-            plan.len(),
-            plan.levels(),
-            approximation.to_vec(),
-            details.to_vec(),
-        )?;
-        let signal = plan.inverse(&coefficients)?;
-        output.copy_from_slice(&signal);
+        plan.inverse_flat(approximation, details, output);
         Ok(())
     }
 

@@ -1,5 +1,11 @@
 # Apollo Checklist
 
+Active sprint target `apollo-wavelet 0.17.1` [patch]
+
+- [x] [patch] Reject invalid level shifts and malformed Leto partitions. Verify strided D4 against a periodic matrix and its transpose (#834).
+- [x] [patch] Verify both warm typed directions at depths one through five for each CPU storage profile (#835).
+- [ ] [patch] Verify hosted checks, publication and the registry-only consumer.
+
 Completed sprint target [`apollo-nufft 0.13.1`](https://github.com/ryancinsight/apollo/releases/tag/apollo-nufft-v0.13.1) [patch]
 
 - [x] [patch] [#783](https://github.com/ryancinsight/apollo/issues/783) Check local work, memory, reuse, adjoint consistency and public Fourier outputs on Metal. [Evidence](gap_audit.md#local-wgpu-nufft-gridding)

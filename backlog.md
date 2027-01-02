@@ -1,5 +1,10 @@
 # Apollo Backlog
 
+## Wavelet storage
+
+- [x] [patch] Validate level boundaries (#834) and reuse Mnemosyne scratch for DWT execution (#835). See [qualification](gap_audit.md#wavelet-storage).
+- [ ] [patch] Qualify registry consumers after release. Track the broader provider split in #833 and FFT benchmark diagnostics in #836.
+
 ## Local WGPU NUFFT gridding
 
 - [x] [patch] [#783](https://github.com/ryancinsight/apollo/issues/783) Replace exhaustive gathers in both ranks and directions. Reuse the coordinate plan through the current buffers. [Qualification](gap_audit.md#local-wgpu-nufft-gridding)

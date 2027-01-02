@@ -5,6 +5,19 @@ multiresolution analysis.
 
 ## Architecture
 
+For a length N CPU DWT, the plan borrows the input and writes the final
+bands directly. Its nonfinal approximations alternate between Mnemosyne
+scratch slices of at most N/2 and N/4 elements through Apollo's CpuElement.
+A single level needs neither. The inverse alternates a half-length slice
+with its destination. An odd number of levels starts in the destination,
+an even number in scratch. Both finish in the destination. Represented
+outputs use owner-precision output scratch until final conversion.
+
+Leto subbands remain separate. Level i, counting from zero at the finest
+level, must contain N/2^(i+1) values. Checking just the total would allow
+samples to move between frequency bands. For strided views the first
+analysis stage reads each periodic sample by its logical index.
+
 ```text
 src/
   domain/          wavelet descriptors, errors, and coefficient storage

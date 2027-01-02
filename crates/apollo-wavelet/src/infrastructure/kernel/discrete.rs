@@ -73,6 +73,18 @@ pub fn analysis_stage_into(
     debug_assert_eq!(approximation.len(), n / 2);
     debug_assert_eq!(detail.len(), n / 2);
 
+    analyze(|i| input[i], wavelet, approximation, detail);
+}
+
+/// Evaluate the CPU filter bank in tap order, converting only at band stores.
+#[inline]
+pub(crate) fn analyze<A: apollo_fft::CpuStorage, D: apollo_fft::CpuStorage>(
+    read: impl Fn(usize) -> f64,
+    wavelet: DiscreteWavelet,
+    approximation: &mut [A],
+    detail: &mut [D],
+) {
+    let n = 2 * detail.len();
     let h = lowpass_filter(wavelet);
     let filter_len = h.len();
 
@@ -82,16 +94,16 @@ pub fn analysis_stage_into(
     let g = &mut g_buf[..filter_len];
     precompute_highpass(h, g);
 
-    approximation.fill(0.0);
-    detail.fill(0.0);
-
-    let half = n / 2;
-    for out in 0..half {
+    for (out, (a, d)) in approximation.iter_mut().zip(detail).enumerate() {
+        let mut low = 0.0;
+        let mut high = 0.0;
         for filter_index in 0..filter_len {
-            let input_index = (2 * out + filter_index) % n;
-            approximation[out] += h[filter_index] * input[input_index];
-            detail[out] += g[filter_index] * input[input_index];
+            let sample = read((2 * out + filter_index) % n);
+            low += h[filter_index] * sample;
+            high += g[filter_index] * sample;
         }
+        *a = A::from_cpu(low);
+        *d = D::from_cpu(high);
     }
 }
 
@@ -114,6 +126,21 @@ pub fn synthesis_stage_into(
     let n = half * 2;
     debug_assert_eq!(output.len(), n);
 
+    synthesize(
+        approximation.iter().copied().zip(detail.iter().copied()),
+        wavelet,
+        output,
+    );
+}
+
+/// The caller validates both subbands before supplying sample pairs.
+#[inline]
+pub(crate) fn synthesize(
+    pairs: impl Iterator<Item = (f64, f64)>,
+    wavelet: DiscreteWavelet,
+    output: &mut [f64],
+) {
+    let n = output.len();
     let h = lowpass_filter(wavelet);
     let filter_len = h.len();
 
@@ -124,11 +151,10 @@ pub fn synthesis_stage_into(
 
     output.fill(0.0);
 
-    for coeff_index in 0..half {
+    for (coeff_index, (low, high)) in pairs.enumerate() {
         for filter_index in 0..filter_len {
             let output_index = (2 * coeff_index + filter_index) % n;
-            output[output_index] += h[filter_index] * approximation[coeff_index]
-                + g[filter_index] * detail[coeff_index];
+            output[output_index] += h[filter_index] * low + g[filter_index] * high;
         }
     }
 }

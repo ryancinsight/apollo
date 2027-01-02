@@ -1,8 +1,8 @@
-use super::boundary::dwt_coefficients_to_leto;
 use super::{DwtLetoCoefficients, DwtPlan};
 use crate::domain::contracts::error::{WaveletError, WaveletResult};
 use crate::domain::spectrum::coefficients::DwtCoefficients;
-use crate::infrastructure::kernel::discrete::analysis_stage_into;
+use crate::infrastructure::kernel::discrete::analyze;
+use apollo_fft::{CpuElement, CpuStorage};
 
 impl DwtPlan {
     /// Execute a multilevel forward DWT.
@@ -10,47 +10,104 @@ impl DwtPlan {
         if signal.len() != self.len() {
             return Err(WaveletError::LengthMismatch);
         }
-        let mut current = signal.to_vec();
-        // One scratch buffer ping-pongs with `current` across the shrinking
-        // levels instead of allocating a fresh approximation per level: the
-        // analysis kernel fully overwrites its outputs, so stale contents
-        // surviving `truncate` never reach the coefficients. The detail
-        // levels share one flat buffer sized by the telescoping shape, so
-        // the whole transform allocates one detail region, not one per level.
-        let mut scratch = vec![0.0_f64; current.len() / 2];
-        let mut details = vec![0.0_f64; self.len() - (self.len() >> self.levels())];
-        let mut detail_offset = 0;
-        for _ in 0..self.levels() {
-            let half = current.len() / 2;
-            scratch.truncate(half);
-            analysis_stage_into(
-                &current,
-                self.wavelet(),
-                &mut scratch,
-                &mut details[detail_offset..detail_offset + half],
-            );
-            detail_offset += half;
-            std::mem::swap(&mut current, &mut scratch);
-        }
-        // The surviving buffer carries ping-pong capacity; return the
-        // approximation at its exact size, as the per-level allocation did.
-        current.shrink_to_fit();
-        DwtCoefficients::new(self.len(), self.levels(), current, details)
+        let width = self.len() >> self.levels();
+        let mut approximation = vec![0.0; width];
+        let mut details = vec![0.0; self.len() - width];
+        self.forward_flat(signal, &mut approximation, &mut details);
+        DwtCoefficients::new(self.len(), self.levels(), approximation, details)
     }
 
-    /// Execute a multilevel forward DWT from a Leto 1D signal view.
-    ///
-    /// Contiguous Leto views are borrowed directly; strided views are copied once
-    /// into logical order before reusing the canonical slice DWT kernel.
+    /// Borrow the Leto view in logical order and write Mnemosyne-backed bands.
     pub fn forward_leto(
         &self,
         signal: leto::ArrayView1<'_, f64>,
     ) -> WaveletResult<DwtLetoCoefficients<f64>> {
+        self.forward_levels(signal)
+    }
+
+    pub(super) fn forward_levels<T: CpuStorage>(
+        &self,
+        signal: leto::ArrayView1<'_, T>,
+    ) -> WaveletResult<DwtLetoCoefficients<T>> {
         if signal.shape()[0] == 0 {
             return Err(WaveletError::EmptySignal);
         }
-        let signal = apollo_leto_interop::view_cow(&signal);
-        let coefficients = self.forward(signal.as_ref())?;
-        dwt_coefficients_to_leto(&coefficients)
+        if signal.shape()[0] != self.len() {
+            return Err(WaveletError::LengthMismatch);
+        }
+        let band =
+            |width: usize| leto::Array::from_mnemosyne_shape_fn([width], |_| T::from_cpu(0.0));
+        let mut approximation = band(self.len() >> self.levels());
+        let mut details: Vec<_> = (1..=self.levels()).map(|i| band(self.len() >> i)).collect();
+        let low = approximation.as_slice_mut().expect("new contiguous band");
+        let rows = details
+            .iter_mut()
+            .map(|row| row.as_slice_mut().expect("new contiguous band"));
+        if let Some(src) = signal.as_slice() {
+            self.decompose(|i| src[i].to_cpu(), low, rows);
+        } else {
+            self.decompose(
+                |i| {
+                    signal
+                        .get([i])
+                        .expect("periodic index within validated view")
+                        .to_cpu()
+                },
+                low,
+                rows,
+            );
+        }
+        Ok(DwtLetoCoefficients::new(
+            self.len(),
+            self.levels(),
+            approximation,
+            details,
+        ))
+    }
+
+    pub(super) fn forward_flat<T: CpuStorage>(
+        &self,
+        signal: &[T],
+        low: &mut [T],
+        mut details: &mut [T],
+    ) {
+        let rows = (1..=self.levels()).map(|i| {
+            details
+                .split_off_mut(..self.len() >> i)
+                .expect("validated telescoping detail lengths")
+        });
+        self.decompose(|i| signal[i].to_cpu(), low, rows);
+    }
+
+    /// Only nonfinal approximations need workspace. The two largest have
+    /// lengths N/2 and N/4. Every subsequent destination is a smaller
+    /// prefix of the other buffer. Quantize only the returned bands.
+    fn decompose<'a, T: CpuStorage>(
+        &self,
+        input: impl Fn(usize) -> f64,
+        low: &mut [T],
+        mut rows: impl Iterator<Item = &'a mut [T]>,
+    ) {
+        let first = rows.next().expect("positive level count");
+        if self.levels() == 1 {
+            analyze(input, self.wavelet(), low, first);
+            return;
+        }
+        let half = self.len() / 2;
+        let second = if self.levels() > 2 { half / 2 } else { 0 };
+        f64::with_scratch(half, second, |a, b| {
+            analyze(input, self.wavelet(), a, first);
+            let (mut current, mut next) = (a, b);
+            for row in rows {
+                let width = row.len();
+                let read = |i| current[i];
+                if width == low.len() {
+                    analyze(read, self.wavelet(), low, row);
+                    return;
+                }
+                analyze(read, self.wavelet(), &mut next[..width], row);
+                std::mem::swap(&mut current, &mut next);
+            }
+        });
     }
 }
