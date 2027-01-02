@@ -9,7 +9,7 @@ permissions:
 
 jobs:
   stage:
-    if: github.event.head_commit.message == 'ci(provider): stage registry-backed Apollo alignment'
+    if: contains(github.event.head_commit.message, 'stage registry-backed Apollo alignment')
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
