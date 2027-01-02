@@ -99,14 +99,9 @@ csv = "1.4.0"
 # product, as rustfft and FFTW do; the direct-DFT oracle keeps the correctly
 # rounded product it had through 0.13.3.
 eunomia = { version = "0.14.1", default-features = false, features = ["std"] }
-# Memory 0.11 admits this workspace's Eunomia 0.13 scalar in its scratch pools.
-# Hermes 0.12 and Memory 0.11 resolve from crates.io, the source Leto 0.55
-# uses, so Apollo and Leto share one Hermes and one Memory type identity.
-# Memory 0.12 is published, but Leto 0.55 (`mnemosyne-alloc`) and Moirai
-# 0.12.1, the newest Moirai, both require 0.11, so moving Apollo alone would
-# put two Memory copies in the graph. The graph carries one Memory 0.11
-# alongside Leto Ops 0.56 and Hephaestus WGPU 0.37.
-mnemosyne = { package = "mnemosyne-memory", version = "0.16.0", features = ["eunomia"] }
+# Direct scratch storage uses the fixed allocator. Keep the public Leto
+# array identity stable until the coordinated interop migration.
+mnemosyne = { package = "mnemosyne-memory", version = "0.17.2", features = ["eunomia"] }
 melinoe = { version = "0.10.2", default-features = false, features = ["alloc"] }
 hermes-simd = { version = "0.13.0" }
 leto = { version = "0.58.0" }
