@@ -101,6 +101,83 @@ macro_rules! declare_cache_store {
 
 }
 
+/// Internal variant of [`declare_cache_store!`] for `WeakEntry` values that
+/// prunes expired thread-local entries on every insert.
+macro_rules! declare_weak_cache_store {
+    (
+        sealed_mod: $sealed_mod:ident,
+        sealed_trait: $sealed_trait:ident,
+        store_trait: $store_trait:ident,
+        extra_bounds: [$($bound:tt),* $(,)?],
+        key: $key_ty:ty,
+        val_precise: $val_precise:ty,
+        val_reduced: $val_reduced:ty,
+        val_self: $val_self:ty,
+        tl_get: $tl_get:ident,
+        tl_insert: $tl_insert:ident,
+        global: $global:ident,
+        global_ret_self: $global_ret_self:ty,
+        tl_precise: $tl_precise:ident,
+        tl_reduced: $tl_reduced:ident,
+        global_precise: $global_precise:ident,
+        global_reduced: $global_reduced:ident,
+    ) => {
+        mod $sealed_mod {
+            pub(crate) trait $sealed_trait {}
+        }
+
+        pub(crate) trait $store_trait: $($bound +)* $sealed_mod::$sealed_trait {
+            fn $tl_get(key: $key_ty) -> Option<$val_self>;
+            fn $tl_insert(key: $key_ty, v: $val_self);
+            fn $global() -> &'static $global_ret_self;
+        }
+
+        impl $sealed_mod::$sealed_trait for eunomia::Complex64 {}
+        impl $store_trait for eunomia::Complex64 {
+            #[inline]
+            fn $tl_get(key: $key_ty) -> Option<$val_precise> {
+                $tl_precise.with(|c| c.borrow().get(&key).cloned())
+            }
+            #[inline]
+            fn $tl_insert(key: $key_ty, v: $val_precise) {
+                $tl_precise.with(|c| {
+                    $crate::application::execution::kernel::mixed_radix::caches::tables::local_insert_pruned(
+                        &mut c.borrow_mut(),
+                        key,
+                        v,
+                    );
+                });
+            }
+            #[inline]
+            fn $global() -> &'static $global_ret_self {
+                &$global_precise
+            }
+        }
+
+        impl $sealed_mod::$sealed_trait for eunomia::Complex32 {}
+        impl $store_trait for eunomia::Complex32 {
+            #[inline]
+            fn $tl_get(key: $key_ty) -> Option<$val_reduced> {
+                $tl_reduced.with(|c| c.borrow().get(&key).cloned())
+            }
+            #[inline]
+            fn $tl_insert(key: $key_ty, v: $val_reduced) {
+                $tl_reduced.with(|c| {
+                    $crate::application::execution::kernel::mixed_radix::caches::tables::local_insert_pruned(
+                        &mut c.borrow_mut(),
+                        key,
+                        v,
+                    );
+                });
+            }
+            #[inline]
+            fn $global() -> &'static $global_ret_self {
+                &$global_reduced
+            }
+        }
+    };
+}
+
 /// Generates a `cached_*` function for the common pattern where:
 /// - The stored value is `Arc<[C]>`
 /// - A build closure `impl FnOnce(K) -> Vec<C>` is passed by the caller

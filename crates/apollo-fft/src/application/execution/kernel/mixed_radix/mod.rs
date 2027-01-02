@@ -50,6 +50,10 @@ pub(crate) fn release_thread_local_scratch() {
     crate::application::execution::kernel::precision_bridge::release_thread_local_scratch();
     caches::scratch::release_thread_local_scratch();
     scalar::plan_scratch::release_thread_local_scratch();
+    caches::prune_thread_local_weak_indexes();
+    scalar::bluestein_cache::prune_thread_local();
+    #[cfg(test)]
+    crate::application::execution::kernel::components::resident::prune_thread_local();
 }
 
 #[cfg(test)]

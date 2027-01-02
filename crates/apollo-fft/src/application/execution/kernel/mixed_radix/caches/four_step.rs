@@ -1,5 +1,7 @@
 use super::super::super::twiddle_table::TwiddleOutput;
-use super::tables::{shared_table, LocalTable, SharedTable};
+use super::tables::{
+    global_get_or_insert_weak, prune_expired, shared_table, LocalTable, SharedTable,
+};
 use eunomia::{Complex32, Complex64};
 use parking_lot::RwLock;
 use rustc_hash::FxHashMap;
@@ -14,7 +16,7 @@ thread_local! {
     static TL_FOUR_STEP_TW_REDUCED: LocalTable<(usize, usize), Weak<[Complex32]>> = RefCell::new(FxHashMap::with_capacity_and_hasher(4, Default::default()));
 }
 
-declare_cache_store! {
+declare_weak_cache_store! {
     sealed_mod: sealed,
     sealed_trait: FourStepStoreSealed,
     store_trait: FourStepStore,
@@ -70,17 +72,22 @@ pub(crate) fn cached_four_step_twiddles<C: FourStepStore>(n1: usize, n2: usize) 
             C::from_components(cos, sin)
         })
         .collect();
-    let v = {
-        let mut index = C::four_step_global().write();
-        if let Some(v) = index.get(&key).and_then(Weak::upgrade) {
-            v
-        } else {
-            index.insert(key, Arc::downgrade(&new_v));
-            new_v
-        }
-    };
+    let v = global_get_or_insert_weak(C::four_step_global(), key, new_v);
     C::four_step_tl_insert(key, Arc::downgrade(&v));
     v
+}
+
+pub(super) fn prune_thread_local() {
+    TL_FOUR_STEP_TW_PRECISE.with(|c| prune_expired(&mut c.borrow_mut()));
+    TL_FOUR_STEP_TW_REDUCED.with(|c| prune_expired(&mut c.borrow_mut()));
+}
+
+#[cfg(test)]
+pub(super) fn test_contains_key(key: (usize, usize)) -> (bool, bool) {
+    (
+        FOUR_STEP_TW_PRECISE_CACHE.read().contains_key(&key),
+        TL_FOUR_STEP_TW_PRECISE.with(|c| c.borrow().contains_key(&key)),
+    )
 }
 
 #[cfg(test)]

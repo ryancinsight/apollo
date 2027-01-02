@@ -222,7 +222,11 @@ macro_rules! impl_resident_cache {
                         return plan;
                     }
                     let plan = miss::<INVERSE>(key, n);
-                    c.borrow_mut().insert(key, Arc::downgrade(&plan));
+                    crate::application::execution::kernel::mixed_radix::caches::tables::local_insert_pruned(
+                        &mut c.borrow_mut(),
+                        key,
+                        Arc::downgrade(&plan),
+                    );
                     plan
                 })
             }
@@ -232,6 +236,20 @@ macro_rules! impl_resident_cache {
 
 impl_resident_cache!(f64, RESIDENT_CACHE_F64, RESIDENT_GLOBAL_F64);
 impl_resident_cache!(f32, RESIDENT_CACHE_F32, RESIDENT_GLOBAL_F32);
+
+pub(crate) fn prune_thread_local() {
+    use crate::application::execution::kernel::mixed_radix::caches::tables::prune_expired;
+    RESIDENT_CACHE_F64.with(|c| prune_expired(&mut c.borrow_mut()));
+    RESIDENT_CACHE_F32.with(|c| prune_expired(&mut c.borrow_mut()));
+}
+
+#[cfg(test)]
+pub(crate) fn test_contains_key_f64(key: (usize, bool)) -> (bool, bool) {
+    (
+        RESIDENT_GLOBAL_F64.read().contains_key(&key),
+        RESIDENT_CACHE_F64.with(|c| c.borrow().contains_key(&key)),
+    )
+}
 
 #[expect(
     clippy::inline_always,

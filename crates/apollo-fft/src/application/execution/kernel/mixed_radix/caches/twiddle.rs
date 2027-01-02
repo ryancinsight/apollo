@@ -1,4 +1,5 @@
 use super::super::super::twiddle_table::{build_twiddle_table, TwiddleOutput};
+use super::tables::{global_get_or_insert_weak, prune_expired};
 use eunomia::{Complex32, Complex64};
 use parking_lot::RwLock;
 use rustc_hash::FxHashMap;
@@ -35,7 +36,7 @@ thread_local! {
     static TL_INV_REDUCED_POW2: Pow2Tables<Complex32> = Pow2Tables(RefCell::new([const { None }; 32]));
 }
 
-declare_cache_store! {
+declare_weak_cache_store! {
     sealed_mod: fwd_sealed,
     sealed_trait: TwiddleFwdStoreSealed,
     store_trait: TwiddleFwdStore,
@@ -54,7 +55,7 @@ declare_cache_store! {
     global_reduced: TWIDDLE_FWD_REDUCED_CACHE,
 }
 
-declare_cache_store! {
+declare_weak_cache_store! {
     sealed_mod: inv_sealed,
     sealed_trait: TwiddleInvStoreSealed,
     store_trait: TwiddleInvStore,
@@ -170,6 +171,16 @@ fn slot_get_pow2<C>(keys: &TwiddleSlotKeys<C>, idx: usize) -> Option<Arc<[C]>> {
     })
 }
 
+fn sweep_pow2<C>(keys: &TwiddleSlotKeys<C>) {
+    keys.pow2.with(|c| {
+        for slot in c.0.borrow_mut().iter_mut() {
+            if matches!(slot, Some(Pow2Slot::Weak(table)) if table.strong_count() == 0) {
+                *slot = None;
+            }
+        }
+    });
+}
+
 #[inline]
 fn slot_insert_pow2<C>(keys: &TwiddleSlotKeys<C>, idx: usize, v: Arc<[C]>) {
     let slot = if v.len() * std::mem::size_of::<C>() <= STRONG_POW2_TABLE_MAX_BYTES {
@@ -178,7 +189,13 @@ fn slot_insert_pow2<C>(keys: &TwiddleSlotKeys<C>, idx: usize, v: Arc<[C]>) {
         Pow2Slot::Weak(Arc::downgrade(&v))
     };
     keys.pow2.with(|c| {
-        c.0.borrow_mut()[idx] = Some(slot);
+        let mut slots = c.0.borrow_mut();
+        for existing in slots.iter_mut() {
+            if matches!(existing, Some(Pow2Slot::Weak(table)) if table.strong_count() == 0) {
+                *existing = None;
+            }
+        }
+        slots[idx] = Some(slot);
     });
 }
 
@@ -213,103 +230,107 @@ where
 }
 
 #[inline]
+fn pow2_slot_index(n: usize) -> Option<usize> {
+    n.is_power_of_two()
+        .then(|| n.trailing_zeros() as usize)
+        .filter(|&i| i < 32)
+}
+
+#[inline]
 pub(crate) fn cached_twiddle_fwd<C: TwiddleStore>(n: usize) -> Arc<[C]> {
-    if n.is_power_of_two() {
-        let idx = n.trailing_zeros() as usize;
-        if idx < 32 {
-            if let Some(tw) = C::twiddle_tl_fwd_get_pow2(idx) {
-                #[cfg(feature = "cache-profiling")]
-                super::profiler::get().twiddle_fwd_precise.tl_hit();
-                return tw;
-            }
+    let pow2_idx = pow2_slot_index(n);
+    if let Some(idx) = pow2_idx {
+        if let Some(tw) = C::twiddle_tl_fwd_get_pow2(idx) {
+            #[cfg(feature = "cache-profiling")]
+            super::profiler::get().twiddle_fwd_precise.tl_hit();
+            return tw;
         }
-    }
-    if let Some(tw) = C::twiddle_tl_fwd_get(n).and_then(|table| table.upgrade()) {
+    } else if let Some(tw) = C::twiddle_tl_fwd_get(n).and_then(|table| table.upgrade()) {
         #[cfg(feature = "cache-profiling")]
         super::profiler::get().twiddle_fwd_precise.tl_hit();
         return tw;
     }
     #[cfg(feature = "cache-profiling")]
     super::profiler::get().twiddle_fwd_precise.global_hit();
-    let tw = {
-        let maybe = C::twiddle_global_fwd()
-            .read()
-            .get(&n)
-            .and_then(Weak::upgrade);
-        if let Some(tw) = maybe {
-            tw
-        } else {
-            #[cfg(feature = "cache-profiling")]
-            super::profiler::get().twiddle_fwd_precise.miss();
-            let new_tw: Arc<[C]> = Arc::from(C::build_twiddle_fwd(n));
-            let mut cache = C::twiddle_global_fwd().write();
-            if let Some(tw) = cache.get(&n).and_then(Weak::upgrade) {
-                tw
-            } else {
-                cache.retain(|_, table| table.strong_count() != 0);
-                cache.insert(n, Arc::downgrade(&new_tw));
-                new_tw
-            }
-        }
+    let cached = C::twiddle_global_fwd()
+        .read()
+        .get(&n)
+        .and_then(Weak::upgrade);
+    let tw = if let Some(tw) = cached {
+        tw
+    } else {
+        #[cfg(feature = "cache-profiling")]
+        super::profiler::get().twiddle_fwd_precise.miss();
+        let built = Arc::from(C::build_twiddle_fwd(n));
+        global_get_or_insert_weak(C::twiddle_global_fwd(), n, built)
     };
-    if n.is_power_of_two() {
-        let idx = n.trailing_zeros() as usize;
-        if idx < 32 {
-            C::twiddle_tl_fwd_insert_pow2(idx, Arc::clone(&tw));
-        }
+    if let Some(idx) = pow2_idx {
+        C::twiddle_tl_fwd_insert_pow2(idx, Arc::clone(&tw));
+    } else {
+        C::twiddle_tl_fwd_insert(n, Arc::downgrade(&tw));
     }
-    C::twiddle_tl_fwd_insert(n, Arc::downgrade(&tw));
     tw
 }
 
 #[inline]
 pub(crate) fn cached_twiddle_inv<C: TwiddleStore>(n: usize) -> Arc<[C]> {
-    if n.is_power_of_two() {
-        let idx = n.trailing_zeros() as usize;
-        if idx < 32 {
-            if let Some(tw) = C::twiddle_tl_inv_get_pow2(idx) {
-                #[cfg(feature = "cache-profiling")]
-                super::profiler::get().twiddle_inv_precise.tl_hit();
-                return tw;
-            }
+    let pow2_idx = pow2_slot_index(n);
+    if let Some(idx) = pow2_idx {
+        if let Some(tw) = C::twiddle_tl_inv_get_pow2(idx) {
+            #[cfg(feature = "cache-profiling")]
+            super::profiler::get().twiddle_inv_precise.tl_hit();
+            return tw;
         }
-    }
-    if let Some(tw) = C::twiddle_tl_inv_get(n).and_then(|table| table.upgrade()) {
+    } else if let Some(tw) = C::twiddle_tl_inv_get(n).and_then(|table| table.upgrade()) {
         #[cfg(feature = "cache-profiling")]
         super::profiler::get().twiddle_inv_precise.tl_hit();
         return tw;
     }
     #[cfg(feature = "cache-profiling")]
     super::profiler::get().twiddle_inv_precise.global_hit();
-    let tw = {
-        let maybe = C::twiddle_global_inv()
-            .read()
-            .get(&n)
-            .and_then(Weak::upgrade);
-        if let Some(tw) = maybe {
-            tw
-        } else {
-            #[cfg(feature = "cache-profiling")]
-            super::profiler::get().twiddle_inv_precise.miss();
-            let new_tw: Arc<[C]> = Arc::from(C::build_twiddle_inv(n));
-            let mut cache = C::twiddle_global_inv().write();
-            if let Some(tw) = cache.get(&n).and_then(Weak::upgrade) {
-                tw
-            } else {
-                cache.retain(|_, table| table.strong_count() != 0);
-                cache.insert(n, Arc::downgrade(&new_tw));
-                new_tw
-            }
-        }
+    let cached = C::twiddle_global_inv()
+        .read()
+        .get(&n)
+        .and_then(Weak::upgrade);
+    let tw = if let Some(tw) = cached {
+        tw
+    } else {
+        #[cfg(feature = "cache-profiling")]
+        super::profiler::get().twiddle_inv_precise.miss();
+        let built = Arc::from(C::build_twiddle_inv(n));
+        global_get_or_insert_weak(C::twiddle_global_inv(), n, built)
     };
-    if n.is_power_of_two() {
-        let idx = n.trailing_zeros() as usize;
-        if idx < 32 {
-            C::twiddle_tl_inv_insert_pow2(idx, Arc::clone(&tw));
-        }
+    if let Some(idx) = pow2_idx {
+        C::twiddle_tl_inv_insert_pow2(idx, Arc::clone(&tw));
+    } else {
+        C::twiddle_tl_inv_insert(n, Arc::downgrade(&tw));
     }
-    C::twiddle_tl_inv_insert(n, Arc::downgrade(&tw));
     tw
+}
+
+pub(super) fn prune_thread_local() {
+    TL_FWD_PRECISE.with(|c| prune_expired(&mut c.borrow_mut()));
+    TL_INV_PRECISE.with(|c| prune_expired(&mut c.borrow_mut()));
+    TL_FWD_REDUCED.with(|c| prune_expired(&mut c.borrow_mut()));
+    TL_INV_REDUCED.with(|c| prune_expired(&mut c.borrow_mut()));
+    sweep_pow2(&<Complex64 as slots_sealed::TwiddleSlots>::FWD);
+    sweep_pow2(&<Complex64 as slots_sealed::TwiddleSlots>::INV);
+    sweep_pow2(&<Complex32 as slots_sealed::TwiddleSlots>::FWD);
+    sweep_pow2(&<Complex32 as slots_sealed::TwiddleSlots>::INV);
+}
+
+#[cfg(test)]
+pub(super) fn test_fwd_precise_state(n: usize) -> (bool, bool, bool) {
+    let slot_present = n
+        .is_power_of_two()
+        .then(|| n.trailing_zeros() as usize)
+        .filter(|&i| i < 32)
+        .is_some_and(|idx| TL_FWD_PRECISE_POW2.with(|c| c.0.borrow()[idx].is_some()));
+    (
+        TWIDDLE_FWD_PRECISE_CACHE.read().contains_key(&n),
+        TL_FWD_PRECISE.with(|c| c.borrow().contains_key(&n)),
+        slot_present,
+    )
 }
 
 #[inline]

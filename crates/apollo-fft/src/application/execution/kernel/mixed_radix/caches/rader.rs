@@ -1,6 +1,9 @@
 //! Weak indexes for Rader permutation and convolution tables.
 
-use super::tables::{shared_table, LocalTable, SharedTable};
+use super::tables::{
+    global_get_or_insert_weak, local_insert_pruned, prune_expired, shared_table, LocalTable,
+    SharedTable,
+};
 use eunomia::{Complex32, Complex64};
 use parking_lot::RwLock;
 use rustc_hash::FxHashMap;
@@ -36,7 +39,7 @@ thread_local! {
     static TL_RADER_NEG_TWIDDLES_REDUCED: LocalTable<usize, Weak<[Complex32]>> = RefCell::new(FxHashMap::with_capacity_and_hasher(8, Default::default()));
 }
 
-declare_cache_store! {
+declare_weak_cache_store! {
     sealed_mod: spectrum_sealed,
     sealed_trait: RaderSpectrumStoreSealed,
     store_trait: RaderSpectrumStore,
@@ -67,23 +70,9 @@ pub(crate) fn cached_rader_spectrum<F: RaderSpectrumStore>(
         return value;
     }
     let built: Arc<[F]> = build(key).into();
-    let value = replace_expired(F::global(), key, built);
+    let value = global_get_or_insert_weak(F::global(), key, built);
     F::local_insert(key, Arc::downgrade(&value));
     value
-}
-
-fn replace_expired<K: Copy + Eq + std::hash::Hash, T: ?Sized>(
-    index: &RwLock<FxHashMap<K, Weak<T>>>,
-    key: K,
-    built: Arc<T>,
-) -> Arc<T> {
-    let mut index = index.write();
-    if let Some(value) = index.get(&key).and_then(Weak::upgrade) {
-        value
-    } else {
-        index.insert(key, Arc::downgrade(&built));
-        built
-    }
 }
 
 #[inline]
@@ -97,15 +86,19 @@ pub(crate) fn cached_rader_order(
         return value;
     }
     if let Some(value) = RADER_ORDER_CACHE.read().get(&key).and_then(Weak::upgrade) {
-        TL_RADER_ORDER.with(|cache| cache.borrow_mut().insert(key, Arc::downgrade(&value)));
+        TL_RADER_ORDER.with(|cache| {
+            local_insert_pruned(&mut cache.borrow_mut(), key, Arc::downgrade(&value));
+        });
         return value;
     }
-    let value = replace_expired(&RADER_ORDER_CACHE, key, Arc::from(build(key)));
-    TL_RADER_ORDER.with(|cache| cache.borrow_mut().insert(key, Arc::downgrade(&value)));
+    let value = global_get_or_insert_weak(&RADER_ORDER_CACHE, key, Arc::from(build(key)));
+    TL_RADER_ORDER.with(|cache| {
+        local_insert_pruned(&mut cache.borrow_mut(), key, Arc::downgrade(&value));
+    });
     value
 }
 
-declare_cache_store! {
+declare_weak_cache_store! {
     sealed_mod: negacyclic_sealed,
     sealed_trait: NegacyclicSpectrumStoreSealed,
     store_trait: NegacyclicSpectrumStore,
@@ -147,6 +140,7 @@ pub(crate) fn cached_rader_negacyclic_spectra<F: NegacyclicSpectrumStore>(
         if let Some(value) = index.get(&key).cloned().and_then(upgrade_negacyclic) {
             value
         } else {
+            prune_expired(&mut index);
             index.insert(key, downgrade_negacyclic(&built));
             built
         }
@@ -163,7 +157,7 @@ fn downgrade_negacyclic<C>(entry: &NegacyclicEntry<C>) -> NegacyclicIndex<C> {
     (Arc::downgrade(&entry.0), Arc::downgrade(&entry.1))
 }
 
-declare_cache_store! {
+declare_weak_cache_store! {
     sealed_mod: twiddle_sealed,
     sealed_trait: NegTwiddleStoreSealed,
     store_trait: NegTwiddleStore,
@@ -193,9 +187,44 @@ pub(crate) fn cached_rader_neg_twiddles<F: NegTwiddleStore>(
         F::twiddle_local_insert(key, Arc::downgrade(&value));
         return value;
     }
-    let value = replace_expired(F::twiddle_global(), key, Arc::from(build(key)));
+    let value = global_get_or_insert_weak(F::twiddle_global(), key, Arc::from(build(key)));
     F::twiddle_local_insert(key, Arc::downgrade(&value));
     value
+}
+
+pub(super) fn prune_thread_local() {
+    TL_RADER_SPECTRUM_PRECISE.with(|c| prune_expired(&mut c.borrow_mut()));
+    TL_RADER_SPECTRUM_REDUCED.with(|c| prune_expired(&mut c.borrow_mut()));
+    TL_RADER_ORDER.with(|c| prune_expired(&mut c.borrow_mut()));
+    TL_RADER_NEGACYCLIC_PRECISE.with(|c| prune_expired(&mut c.borrow_mut()));
+    TL_RADER_NEGACYCLIC_REDUCED.with(|c| prune_expired(&mut c.borrow_mut()));
+    TL_RADER_NEG_TWIDDLES_PRECISE.with(|c| prune_expired(&mut c.borrow_mut()));
+    TL_RADER_NEG_TWIDDLES_REDUCED.with(|c| prune_expired(&mut c.borrow_mut()));
+}
+
+#[cfg(test)]
+pub(super) fn test_contains_keys(
+    order_key: OrderKey,
+    spectrum_key: DirectionalKey,
+    negacyclic_key: DirectionalKey,
+    twiddle_key: usize,
+) -> (bool, bool, bool, bool, bool, bool, bool, bool) {
+    (
+        RADER_ORDER_CACHE.read().contains_key(&order_key),
+        TL_RADER_ORDER.with(|c| c.borrow().contains_key(&order_key)),
+        RADER_SPECTRUM_PRECISE_CACHE
+            .read()
+            .contains_key(&spectrum_key),
+        TL_RADER_SPECTRUM_PRECISE.with(|c| c.borrow().contains_key(&spectrum_key)),
+        RADER_NEGACYCLIC_PRECISE_CACHE
+            .read()
+            .contains_key(&negacyclic_key),
+        TL_RADER_NEGACYCLIC_PRECISE.with(|c| c.borrow().contains_key(&negacyclic_key)),
+        RADER_NEG_TWIDDLES_PRECISE_CACHE
+            .read()
+            .contains_key(&twiddle_key),
+        TL_RADER_NEG_TWIDDLES_PRECISE.with(|c| c.borrow().contains_key(&twiddle_key)),
+    )
 }
 
 #[cfg(test)]

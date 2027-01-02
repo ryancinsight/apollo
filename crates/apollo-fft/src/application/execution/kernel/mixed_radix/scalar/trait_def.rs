@@ -26,7 +26,7 @@ pub(crate) type BluesteinIndex<C> = Weak<[C]>;
 
 pub trait BluesteinStore {
     type Cpx: Copy + Send + Sync + 'static;
-    fn tl_get(key: BluesteinKey) -> Option<BluesteinIndex<Self::Cpx>>;
+    fn tl_get(key: BluesteinKey) -> Option<BluesteinEntry<Self::Cpx>>;
     fn tl_insert(key: BluesteinKey, val: BluesteinIndex<Self::Cpx>);
     fn global(
     ) -> &'static parking_lot::RwLock<rustc_hash::FxHashMap<BluesteinKey, BluesteinIndex<Self::Cpx>>>;

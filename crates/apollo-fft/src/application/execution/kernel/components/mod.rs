@@ -8,7 +8,7 @@ pub(crate) mod column_route;
 // built; its pinned probe is the same-process comparison instrument.
 pub(crate) mod butterflies;
 #[cfg(test)]
-mod resident;
+pub(crate) mod resident;
 #[cfg(test)]
 mod test_support;
 // Test-gated deliberately, not provisionally: the N = 16 codelet is correct
