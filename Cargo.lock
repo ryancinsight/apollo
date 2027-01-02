@@ -111,7 +111,7 @@ dependencies = [
 
 [[package]]
 name = "apollo-czt"
-version = "0.17.0"
+version = "0.17.1"
 dependencies = [
  "apollo-fft",
  "apollo-leto-interop",
@@ -120,7 +120,7 @@ dependencies = [
  "hephaestus-wgpu",
  "hermes-simd",
  "leto",
- "mnemosyne-memory 0.16.0",
+ "mnemosyne-memory 0.17.2",
  "moirai-runtime",
  "proptest",
  "serde",
@@ -129,7 +129,7 @@ dependencies = [
 
 [[package]]
 name = "apollo-dctdst"
-version = "0.17.0"
+version = "0.17.1"
 dependencies = [
  "apollo-dctdst-core",
  "apollo-fft",
@@ -139,7 +139,7 @@ dependencies = [
  "hephaestus-wgpu",
  "hermes-simd",
  "leto",
- "mnemosyne-memory 0.16.0",
+ "mnemosyne-memory 0.17.2",
  "moirai-runtime",
  "proptest",
  "serde",
@@ -155,7 +155,7 @@ dependencies = [
 
 [[package]]
 name = "apollo-dht"
-version = "0.17.0"
+version = "0.17.1"
 dependencies = [
  "apollo-fft",
  "apollo-leto-interop",
@@ -164,7 +164,7 @@ dependencies = [
  "hephaestus-wgpu",
  "hermes-simd",
  "leto",
- "mnemosyne-memory 0.16.0",
+ "mnemosyne-memory 0.17.2",
  "moirai-runtime",
  "proptest",
  "serde",
@@ -173,7 +173,7 @@ dependencies = [
 
 [[package]]
 name = "apollo-fft"
-version = "0.35.1"
+version = "0.35.2"
 dependencies = [
  "apollo-bench",
  "apollo-fft-macros",
@@ -185,7 +185,7 @@ dependencies = [
  "hermes-simd",
  "leto",
  "leto-ops",
- "mnemosyne-memory 0.16.0",
+ "mnemosyne-memory 0.17.2",
  "moirai-runtime",
  "num-complex",
  "once_cell",
@@ -213,7 +213,7 @@ dependencies = [
 
 [[package]]
 name = "apollo-frft"
-version = "0.16.0"
+version = "0.16.1"
 dependencies = [
  "apollo-fft",
  "apollo-leto-interop",
@@ -223,7 +223,7 @@ dependencies = [
  "hermes-simd",
  "leto",
  "leto-ops",
- "mnemosyne-memory 0.16.0",
+ "mnemosyne-memory 0.17.2",
  "moirai-runtime",
  "proptest",
  "serde",
@@ -232,7 +232,7 @@ dependencies = [
 
 [[package]]
 name = "apollo-fwht"
-version = "0.16.0"
+version = "0.16.1"
 dependencies = [
  "apollo-fft",
  "apollo-leto-interop",
@@ -241,7 +241,7 @@ dependencies = [
  "hephaestus-wgpu",
  "hermes-simd",
  "leto",
- "mnemosyne-memory 0.16.0",
+ "mnemosyne-memory 0.17.2",
  "moirai-runtime",
  "proptest",
  "serde",
@@ -250,7 +250,7 @@ dependencies = [
 
 [[package]]
 name = "apollo-gft"
-version = "0.17.0"
+version = "0.17.1"
 dependencies = [
  "apollo-fft",
  "apollo-leto-interop",
@@ -260,7 +260,7 @@ dependencies = [
  "hermes-simd",
  "leto",
  "leto-ops",
- "mnemosyne-memory 0.16.0",
+ "mnemosyne-memory 0.17.2",
  "moirai-runtime",
  "proptest",
  "serde",
@@ -269,7 +269,7 @@ dependencies = [
 
 [[package]]
 name = "apollo-hilbert"
-version = "0.19.0"
+version = "0.19.1"
 dependencies = [
  "apollo-fft",
  "apollo-leto-interop",
@@ -278,7 +278,7 @@ dependencies = [
  "hephaestus-wgpu",
  "hermes-simd",
  "leto",
- "mnemosyne-memory 0.16.0",
+ "mnemosyne-memory 0.17.2",
  "moirai-runtime",
  "proptest",
  "serde",
@@ -294,7 +294,7 @@ dependencies = [
 
 [[package]]
 name = "apollo-mellin"
-version = "0.18.0"
+version = "0.18.1"
 dependencies = [
  "aequitas",
  "apollo-bench",
@@ -305,7 +305,7 @@ dependencies = [
  "hephaestus-wgpu",
  "hermes-simd",
  "leto",
- "mnemosyne-memory 0.16.0",
+ "mnemosyne-memory 0.17.2",
  "moirai-runtime",
  "proptest",
  "serde",
@@ -333,7 +333,7 @@ dependencies = [
 
 [[package]]
 name = "apollo-nufft"
-version = "0.16.0"
+version = "0.16.1"
 dependencies = [
  "aequitas",
  "apollo-bench",
@@ -345,7 +345,7 @@ dependencies = [
  "hephaestus-wgpu",
  "hermes-simd",
  "leto",
- "mnemosyne-memory 0.16.0",
+ "mnemosyne-memory 0.17.2",
  "moirai-runtime",
  "proptest",
  "serde",
@@ -375,7 +375,7 @@ dependencies = [
 
 [[package]]
 name = "apollo-qft"
-version = "0.16.0"
+version = "0.16.1"
 dependencies = [
  "apollo-bench",
  "apollo-fft",
@@ -385,7 +385,7 @@ dependencies = [
  "hephaestus-wgpu",
  "hermes-simd",
  "leto",
- "mnemosyne-memory 0.16.0",
+ "mnemosyne-memory 0.17.2",
  "moirai-runtime",
  "proptest",
  "serde",
@@ -395,7 +395,7 @@ dependencies = [
 
 [[package]]
 name = "apollo-radon"
-version = "0.17.0"
+version = "0.17.1"
 dependencies = [
  "aequitas",
  "apollo-bench",
@@ -406,7 +406,7 @@ dependencies = [
  "hephaestus-wgpu",
  "hermes-simd",
  "leto",
- "mnemosyne-memory 0.16.0",
+ "mnemosyne-memory 0.17.2",
  "moirai-runtime",
  "proptest",
  "serde",
@@ -415,7 +415,7 @@ dependencies = [
 
 [[package]]
 name = "apollo-sdft"
-version = "0.15.0"
+version = "0.15.1"
 dependencies = [
  "apollo-fft",
  "apollo-leto-interop",
@@ -424,7 +424,7 @@ dependencies = [
  "hephaestus-wgpu",
  "hermes-simd",
  "leto",
- "mnemosyne-memory 0.16.0",
+ "mnemosyne-memory 0.17.2",
  "moirai-runtime",
  "proptest",
  "serde",
@@ -433,7 +433,7 @@ dependencies = [
 
 [[package]]
 name = "apollo-sft"
-version = "0.16.0"
+version = "0.16.1"
 dependencies = [
  "apollo-bench",
  "apollo-fft",
@@ -443,7 +443,7 @@ dependencies = [
  "hephaestus-wgpu",
  "hermes-simd",
  "leto",
- "mnemosyne-memory 0.16.0",
+ "mnemosyne-memory 0.17.2",
  "moirai-runtime",
  "proptest",
  "serde",
@@ -452,7 +452,7 @@ dependencies = [
 
 [[package]]
 name = "apollo-sht"
-version = "0.15.0"
+version = "0.15.1"
 dependencies = [
  "aequitas",
  "apollo-fft",
@@ -462,7 +462,7 @@ dependencies = [
  "hephaestus-wgpu",
  "hermes-simd",
  "leto",
- "mnemosyne-memory 0.16.0",
+ "mnemosyne-memory 0.17.2",
  "moirai-runtime",
  "proptest",
  "serde",
@@ -471,7 +471,7 @@ dependencies = [
 
 [[package]]
 name = "apollo-stft"
-version = "0.17.0"
+version = "0.17.1"
 dependencies = [
  "aequitas",
  "apollo-bench",
@@ -483,7 +483,7 @@ dependencies = [
  "hermes-simd",
  "leto",
  "leto-ops",
- "mnemosyne-memory 0.16.0",
+ "mnemosyne-memory 0.17.2",
  "moirai-runtime",
  "proptest",
  "serde",
@@ -492,7 +492,7 @@ dependencies = [
 
 [[package]]
 name = "apollo-validation"
-version = "0.11.0"
+version = "0.11.1"
 dependencies = [
  "aequitas",
  "apollo-czt",
@@ -518,7 +518,7 @@ dependencies = [
  "hephaestus-wgpu",
  "leto",
  "melinoe",
- "mnemosyne-memory 0.16.0",
+ "mnemosyne-memory 0.17.2",
  "moirai-runtime",
  "serde",
  "serde_json",
@@ -526,7 +526,7 @@ dependencies = [
 
 [[package]]
 name = "apollo-wavelet"
-version = "0.17.0"
+version = "0.17.1"
 dependencies = [
  "aequitas",
  "apollo-bench",
@@ -537,7 +537,7 @@ dependencies = [
  "hephaestus-wgpu",
  "hermes-simd",
  "leto",
- "mnemosyne-memory 0.16.0",
+ "mnemosyne-memory 0.17.2",
  "moirai-runtime",
  "proptest",
  "serde",
@@ -1330,6 +1330,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "mnemosyne-arena"
+version = "0.14.3"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "40d721e381d35121bcb1d1da05084f9506b408dcd212164852e5bd24bc59b8d8"
+dependencies = [
+ "eunomia",
+ "libc",
+ "mnemosyne-backend 0.11.3",
+ "mnemosyne-memory-core 0.9.3",
+ "themis-topology",
+]
+
+[[package]]
 name = "mnemosyne-backend"
 version = "0.6.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1347,6 +1360,16 @@ checksum = "0d8547942c14c20a35f71efbf3560a3f21252f304a0cc1ed2a65687fa8f01195"
 dependencies = [
  "libc",
  "mnemosyne-memory-core 0.8.0",
+]
+
+[[package]]
+name = "mnemosyne-backend"
+version = "0.11.3"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "8975915b52b056ffe4d33a17a8d2ee2f56d43293ddedab3f9203033b8064e711"
+dependencies = [
+ "libc",
+ "mnemosyne-memory-core 0.9.3",
 ]
 
 [[package]]
@@ -1378,6 +1401,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "mnemosyne-decay"
+version = "0.10.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "0899a7ca72c13e9104950a30764852d7cde31df562c1eaf3087505c28da9c33d"
+dependencies = [
+ "mnemosyne-arena 0.14.3",
+ "mnemosyne-backend 0.11.3",
+ "mnemosyne-memory-core 0.9.3",
+]
+
+[[package]]
 name = "mnemosyne-heap"
 version = "0.13.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1389,6 +1423,21 @@ dependencies = [
  "mnemosyne-local 0.13.0",
  "mnemosyne-memory-core 0.8.0",
  "mnemosyne-prof 0.7.0",
+ "themis-topology",
+]
+
+[[package]]
+name = "mnemosyne-heap"
+version = "0.14.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "7a20444fa55f60abe3e2f0c5e03cd85a95365ef83956c01ee3d0111415781796"
+dependencies = [
+ "melinoe",
+ "mnemosyne-arena 0.14.3",
+ "mnemosyne-backend 0.11.3",
+ "mnemosyne-local 0.14.2",
+ "mnemosyne-memory-core 0.9.3",
+ "mnemosyne-prof 0.8.1",
  "themis-topology",
 ]
 
@@ -1425,6 +1474,22 @@ dependencies = [
 ]
 
 [[package]]
+name = "mnemosyne-local"
+version = "0.14.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "78fd1b74faf6095adccbf8822655c789fbcda2666306ac50c99b801b781a1937"
+dependencies = [
+ "melinoe",
+ "mnemosyne-arena 0.14.3",
+ "mnemosyne-backend 0.11.3",
+ "mnemosyne-build-util",
+ "mnemosyne-decay 0.10.1",
+ "mnemosyne-memory-core 0.9.3",
+ "mnemosyne-prof 0.8.1",
+ "themis-topology",
+]
+
+[[package]]
 name = "mnemosyne-memory"
 version = "0.11.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1448,10 +1513,26 @@ dependencies = [
  "mnemosyne-arena 0.13.0",
  "mnemosyne-backend 0.10.0",
  "mnemosyne-decay 0.9.0",
- "mnemosyne-heap",
+ "mnemosyne-heap 0.13.0",
  "mnemosyne-local 0.13.0",
  "mnemosyne-memory-core 0.8.0",
  "mnemosyne-prof 0.7.0",
+]
+
+[[package]]
+name = "mnemosyne-memory"
+version = "0.17.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "667edda2e98566dfd87d95a427417607b81a18bf26fbe6297d7c69ac292d4b4f"
+dependencies = [
+ "eunomia",
+ "mnemosyne-arena 0.14.3",
+ "mnemosyne-backend 0.11.3",
+ "mnemosyne-decay 0.10.1",
+ "mnemosyne-heap 0.14.2",
+ "mnemosyne-local 0.14.2",
+ "mnemosyne-memory-core 0.9.3",
+ "mnemosyne-prof 0.8.1",
 ]
 
 [[package]]
@@ -1482,6 +1563,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "mnemosyne-memory-core"
+version = "0.9.3"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "81efd21de2f355beef369c0c699c9a0936940b7233263875933ca99c8f49e40f"
+dependencies = [
+ "aequitas",
+ "libc",
+ "themis-topology",
+ "windows-sys 0.101.0",
+]
+
+[[package]]
 name = "mnemosyne-prof"
 version = "0.2.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1501,6 +1594,17 @@ dependencies = [
  "backtrace",
  "mnemosyne-build-util",
  "mnemosyne-memory-core 0.8.0",
+]
+
+[[package]]
+name = "mnemosyne-prof"
+version = "0.8.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "720458df400c9e61c048cd16ad9a4590db0088be796173ca6640a5e4d988f79a"
+dependencies = [
+ "backtrace",
+ "mnemosyne-build-util",
+ "mnemosyne-memory-core 0.9.3",
 ]
 
 [[package]]
@@ -3278,7 +3382,7 @@ dependencies = [
  "anyhow",
  "apollo-fft",
  "eunomia",
- "mnemosyne-memory 0.16.0",
+ "mnemosyne-memory 0.17.2",
  "serde_json",
 ]
 
