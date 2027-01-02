@@ -100,6 +100,7 @@ pub(crate) fn window_complex_real_frame_into(
     debug_assert_eq!(frame_complex.len(), output.len());
     debug_assert_eq!(window.len(), output.len());
     if output.len() >= HERMES_WINDOW_FRAME_THRESHOLD {
+        super::scratch_hook::ensure_registered();
         INVERSE_REAL_LANE_SCRATCH.with(|cell| {
             cell.with_scratch(output.len(), |frame| {
                 for (slot, value) in frame.iter_mut().zip(frame_complex.iter()) {
@@ -124,6 +125,7 @@ pub(crate) fn with_forward_typed_workspaces<R>(
     spectrum_len: usize,
     f: impl FnOnce(&mut [f64], &mut [Complex64]) -> StftResult<R>,
 ) -> StftResult<R> {
+    super::scratch_hook::ensure_registered();
     TYPED_SIGNAL64_SCRATCH.with(|signal_cell| {
         signal_cell.with_scratch(signal_len, |signal| {
             TYPED_FORWARD_OUTPUT64_SCRATCH.with(|spectrum_cell| {
@@ -138,6 +140,7 @@ pub(crate) fn with_inverse_typed_workspaces<R>(
     signal_len: usize,
     f: impl FnOnce(&mut [Complex64], &mut [f64]) -> StftResult<R>,
 ) -> StftResult<R> {
+    super::scratch_hook::ensure_registered();
     TYPED_SPECTRUM64_SCRATCH.with(|spectrum_cell| {
         spectrum_cell.with_scratch(spectrum_len, |spectrum| {
             TYPED_INVERSE_OUTPUT64_SCRATCH.with(|signal_cell| {
@@ -153,6 +156,7 @@ pub(crate) fn with_inverse_wola_workspaces<R>(
     signal_len: usize,
     f: impl FnOnce(&mut [f64], &mut [Complex64], &mut [f64], &mut [f64]) -> StftResult<R>,
 ) -> StftResult<R> {
+    super::scratch_hook::ensure_registered();
     let frame_work_len = frames * frame_len;
     INVERSE_FRAME_SCRATCH.with(|frame_cell| {
         frame_cell.with_scratch(frame_work_len, |flat_frames| {
@@ -173,6 +177,35 @@ pub(crate) fn with_inverse_wola_workspaces<R>(
             })
         })
     })
+}
+
+/// Releases all 9 thread-local STFT scratch pools on the calling thread.
+pub(crate) fn release_thread_local_scratch() {
+    TYPED_SIGNAL64_SCRATCH.with(ScratchPool::release);
+    TYPED_SPECTRUM64_SCRATCH.with(ScratchPool::release);
+    TYPED_FORWARD_OUTPUT64_SCRATCH.with(ScratchPool::release);
+    TYPED_INVERSE_OUTPUT64_SCRATCH.with(ScratchPool::release);
+    INVERSE_REAL_LANE_SCRATCH.with(ScratchPool::release);
+    INVERSE_FRAME_SCRATCH.with(ScratchPool::release);
+    INVERSE_COMPLEX_SCRATCH.with(ScratchPool::release);
+    INVERSE_OVERLAP_SCRATCH.with(ScratchPool::release);
+    INVERSE_WEIGHT_SCRATCH.with(ScratchPool::release);
+}
+
+#[cfg(test)]
+pub(crate) fn thread_local_scratch_capacity() -> usize {
+    let (signal, spectrum, forward_output, inverse_output) = typed_workspace_capacities();
+    let (frames, complex, overlap, weight) = inverse_wola_workspace_capacities();
+    let real_lane = inverse_real_lane_workspace_capacity();
+    signal
+        + spectrum
+        + forward_output
+        + inverse_output
+        + real_lane
+        + frames
+        + complex
+        + overlap
+        + weight
 }
 
 #[cfg(test)]

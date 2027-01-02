@@ -1,12 +1,16 @@
 //! 1D Short-Time Fourier Transform plan.
 
 pub mod plan;
+mod scratch_hook;
 pub mod windowing;
 
 #[cfg(test)]
 mod tests;
 
 pub use plan::StftPlan;
+pub use scratch_hook::{
+    release_scratch, release_thread_local_scratch, thread_local_scratch_hook_registered,
+};
 pub use windowing::is_valid_length;
 
 #[cfg(test)]
