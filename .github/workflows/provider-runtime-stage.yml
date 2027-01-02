@@ -115,6 +115,8 @@ jobs:
           import sys
           ids = defaultdict(set)
           for line in Path(sys.argv[1]).read_text().splitlines():
+              if not line:
+                  continue
               identity = line.removesuffix(" (*)")
               name = identity.split()[0]
               if (name in {"aequitas", "mnemosyne-memory", "hermes-simd", "leto", "leto-ops"}
