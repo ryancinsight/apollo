@@ -104,6 +104,7 @@ jobs:
           cargo generate-lockfile
           cargo metadata --locked --format-version=1 >/dev/null
           ! grep -Eq '^source = "(git\+|path\+)' Cargo.lock
+          mkdir -p target
           for features in default all; do
             args=(--workspace --locked --edges normal --prefix none --format '{p}' --color never)
             [[ "$features" == all ]] && args+=(--all-features)
