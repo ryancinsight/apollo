@@ -85,4 +85,35 @@ pub(crate) fn apply_twiddle_impl<F: WinogradScalar>(
     eunomia::Complex::new(v.re * tw.re - v.im * tw.im, v.re * tw.im + v.im * tw.re)
 }
 
+/// Releases idle Winograd scratch capacity held by the current thread.
+pub(crate) fn release_thread_local_scratch() {
+    TL_WINOGRAD_SCRATCH_64.with(mnemosyne::scratch::ScratchPool::release);
+    TL_WINOGRAD_SCRATCH_32.with(mnemosyne::scratch::ScratchPool::release);
+}
+
+#[cfg(test)]
+pub(crate) fn thread_local_scratch_capacity() -> usize {
+    TL_WINOGRAD_SCRATCH_64.with(mnemosyne::scratch::ScratchPool::capacity)
+        + TL_WINOGRAD_SCRATCH_32.with(mnemosyne::scratch::ScratchPool::capacity)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::WinogradScalar;
+
+    #[test]
+    fn crate_release_reclaims_winograd_tls_scratch() {
+        crate::release_thread_local_scratch();
+        <f64 as WinogradScalar>::with_winograd_scratch(64, |buf| {
+            buf[0] = eunomia::Complex64::new(1.0, 0.0);
+        });
+        <f32 as WinogradScalar>::with_winograd_scratch(32, |buf| {
+            buf[0] = eunomia::Complex32::new(1.0, 0.0);
+        });
+        assert!(crate::thread_local_scratch_capacity() > 0);
+        crate::release_thread_local_scratch();
+        assert_eq!(crate::thread_local_scratch_capacity(), 0);
+    }
+}
+
 // ─────────────────────────────────────────────────────────────────────────────
