@@ -167,13 +167,15 @@ impl<K: Copy + Eq, P> SharedPlans<K, P> {
         self.tick.load(Ordering::Relaxed)
     }
 
-    /// The slot for `key`, its plan built by `build` under the write lock on
-    /// a miss, re-checked there so concurrent callers build it once.
+    /// The slot for `key`, built outside any lock on a miss and inserted
+    /// under the write lock after re-checking so a concurrent insert wins
+    /// and a panic in `build` evicts nothing.
     fn get_or_build(&self, key: K, build: impl FnOnce() -> P) -> Arc<Slot<P>> {
         if let Some(entry) = self.entries.read().iter().find(|entry| entry.key == key) {
             entry.slot.touch(self.now());
             return Arc::clone(&entry.slot);
         }
+        let built = Arc::new(build());
         let mut entries = self.entries.write();
         if let Some(entry) = entries.iter().find(|entry| entry.key == key) {
             entry.slot.touch(self.now());
@@ -204,7 +206,7 @@ impl<K: Copy + Eq, P> SharedPlans<K, P> {
         }
         let tick = self.tick.fetch_add(1, Ordering::Relaxed) + 1;
         let slot = Arc::new(Slot {
-            plan: Arc::new(build()),
+            plan: built,
             last_used: AtomicU64::new(tick),
         });
         entries.push(Entry {
@@ -388,5 +390,7 @@ impl PlanCacheProvider for F16 {
     }
 }
 
+#[cfg(test)]
+mod concurrency_tests;
 #[cfg(test)]
 mod tests;

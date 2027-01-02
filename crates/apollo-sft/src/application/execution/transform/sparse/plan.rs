@@ -11,7 +11,7 @@ use leto::Array1;
 use std::cmp::Reverse;
 use std::collections::BinaryHeap;
 
-/// Ordering key for (magnitude_squared, frequency_index) in the top-K heap.
+/// Ordering key for (magnitude, frequency_index) in the top-K heap.
 ///
 /// `Ord` compares magnitude ascending, then frequency index descending so that
 /// equal-magnitude coefficients at higher indices are evicted first from a
@@ -34,7 +34,7 @@ impl Ord for MagIdx {
     ///
     /// ### Theorem: Tie-Breaking Invariance
     ///
-    /// **Statement.** For equal magnitudes |X[i]|² = |X[j]|², the lower-frequency
+    /// **Statement.** For equal magnitudes |X[i]| = |X[j]|, the lower-frequency
     /// index i < j is preferred. The K surviving entries are therefore the K
     /// largest-magnitude coefficients with, among ties, the smallest frequency
     /// indices — independent of insertion order.
@@ -65,6 +65,33 @@ impl Ord for MagIdx {
             .total_cmp(&other.0)
             .then_with(|| other.1.cmp(&self.1))
     }
+}
+
+/// Select the top `k` candidates by overflow/underflow-safe `hypot` magnitude,
+/// breaking ties by lowest frequency index, returned in ascending frequency order.
+pub(super) fn select_top_k(candidates: &[(usize, Complex64)], k: usize) -> Vec<(usize, Complex64)> {
+    // Invariant: heap holds at most K entries. heap.pop() evicts the entry
+    // with the smallest magnitude (highest index on tie) -- the K-th best.
+    let mut heap: BinaryHeap<Reverse<MagIdx>> =
+        BinaryHeap::with_capacity(k.min(candidates.len()).saturating_add(1));
+    for &(i, coeff) in candidates {
+        heap.push(Reverse(MagIdx(coeff.re.hypot(coeff.im), i)));
+        if heap.len() > k {
+            heap.pop();
+        }
+    }
+
+    let mut top_k: Vec<(usize, Complex64)> = heap
+        .into_iter()
+        .map(|Reverse(MagIdx(_, idx))| {
+            let position = candidates
+                .binary_search_by_key(&idx, |&(frequency, _)| frequency)
+                .expect("invariant: the heap holds candidate frequencies");
+            candidates[position]
+        })
+        .collect();
+    top_k.sort_by_key(|&(idx, _)| idx);
+    top_k
 }
 
 /// Sparse FFT plan.
@@ -200,28 +227,7 @@ impl SparseFftPlan {
         };
 
         // O(N log K) top-K selection via min-heap of size K.
-        // Invariant: heap holds at most K entries. heap.pop() evicts the entry
-        // with the smallest magnitude (highest index on tie) -- the K-th best.
-        let k = self.sparsity();
-        let mut heap: BinaryHeap<Reverse<MagIdx>> = BinaryHeap::with_capacity(k + 1);
-        for &(i, coeff) in &candidates {
-            heap.push(Reverse(MagIdx(coeff.norm_sqr(), i)));
-            if heap.len() > k {
-                heap.pop();
-            }
-        }
-
-        // Collect in ascending frequency order and apply threshold filter.
-        let mut top_k: Vec<(usize, Complex64)> = heap
-            .into_iter()
-            .map(|Reverse(MagIdx(_, idx))| {
-                let position = candidates
-                    .binary_search_by_key(&idx, |&(frequency, _)| frequency)
-                    .expect("invariant: the heap holds candidate frequencies");
-                candidates[position]
-            })
-            .collect();
-        top_k.sort_by_key(|&(idx, _)| idx);
+        let top_k = select_top_k(&candidates, self.sparsity());
 
         let mut spectrum = SparseSpectrum::new(self.len());
         for (frequency, value) in top_k {

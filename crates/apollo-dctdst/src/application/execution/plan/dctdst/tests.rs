@@ -237,3 +237,130 @@ fn leto_3d_forward_and_inverse_match_leto_reference() {
         assert_abs_diff_eq!(actual, expected, epsilon = 1.0e-12);
     }
 }
+
+#[test]
+fn leto_2d_and_3d_reject_mismatched_shapes_before_allocation() {
+    use super::separable::separable_scratch_capacities;
+    use super::typed::release_scratch;
+
+    release_scratch();
+    let plan = DctDstPlan::new(512, RealTransformKind::DctII).expect("valid plan");
+
+    let input_2d = leto::Array2::from_shape_vec([4, 4], vec![0.0_f64; 16]).expect("2d input");
+    assert!(matches!(
+        plan.forward_2d_leto(input_2d.view()),
+        Err(DctDstError::LengthMismatch)
+    ));
+    assert!(matches!(
+        plan.inverse_2d_leto(input_2d.view()),
+        Err(DctDstError::LengthMismatch)
+    ));
+
+    let input_3d = leto::Array3::from_shape_vec([4, 4, 4], vec![0.0_f64; 64]).expect("3d input");
+    assert!(matches!(
+        plan.forward_3d_leto(input_3d.view()),
+        Err(DctDstError::LengthMismatch)
+    ));
+    assert!(matches!(
+        plan.inverse_3d_leto(input_3d.view()),
+        Err(DctDstError::LengthMismatch)
+    ));
+
+    assert_eq!(
+        separable_scratch_capacities(),
+        (0, 0, 0),
+        "shape mismatch must fail before borrowing or growing separable scratch"
+    );
+}
+
+#[test]
+fn separable_3d_reuses_and_releases_mnemosyne_scratch() {
+    use super::separable::separable_scratch_capacities;
+    use super::typed::release_scratch;
+
+    release_scratch();
+    let n = 4;
+    let plan = DctDstPlan::new(n, RealTransformKind::DctII).expect("valid plan");
+    let data: Vec<f64> = (0..(n * n * n))
+        .map(|idx| (idx as f64 * 0.37).sin())
+        .collect();
+    let input = leto::Array3::from_shape_vec([n, n, n], data.clone()).expect("3d input");
+
+    let spectrum = plan.forward_3d_leto(input.view()).expect("forward 3d");
+    let after_first = separable_scratch_capacities();
+    assert!(after_first.0 >= n * n * n);
+    assert!(after_first.1 >= n);
+    assert!(after_first.2 >= n);
+
+    let roundtrip = plan.inverse_3d_leto(spectrum.view()).expect("inverse 3d");
+    assert_eq!(separable_scratch_capacities(), after_first);
+    for (actual, expected) in roundtrip.storage().as_slice().iter().zip(data.iter()) {
+        assert_abs_diff_eq!(actual, expected, epsilon = 1.0e-12);
+    }
+
+    release_scratch();
+    assert_eq!(separable_scratch_capacities(), (0, 0, 0));
+}
+
+#[test]
+fn leto_2d_and_3d_fast_roundtrip_matches_input() {
+    let n = 16;
+    let plan = DctDstPlan::new(n, RealTransformKind::DstII).expect("valid plan");
+
+    let data_2d: Vec<f64> = (0..(n * n)).map(|idx| (idx as f64 * 0.19).cos()).collect();
+    let input_2d = leto::Array2::from_shape_vec([n, n], data_2d.clone()).expect("2d input");
+    let fwd_2d = plan.forward_2d_leto(input_2d.view()).expect("forward 2d");
+    let inv_2d = plan.inverse_2d_leto(fwd_2d.view()).expect("inverse 2d");
+    for (actual, expected) in inv_2d.storage().as_slice().iter().zip(data_2d.iter()) {
+        assert_abs_diff_eq!(actual, expected, epsilon = 1.0e-11);
+    }
+
+    let data_3d: Vec<f64> = (0..(n * n * n))
+        .map(|idx| (idx as f64 * 0.13).sin())
+        .collect();
+    let input_3d = leto::Array3::from_shape_vec([n, n, n], data_3d.clone()).expect("3d input");
+    let fwd_3d = plan.forward_3d_leto(input_3d.view()).expect("forward 3d");
+    let inv_3d = plan.inverse_3d_leto(fwd_3d.view()).expect("inverse 3d");
+    for (actual, expected) in inv_3d.storage().as_slice().iter().zip(data_3d.iter()) {
+        assert_abs_diff_eq!(actual, expected, epsilon = 1.0e-11);
+    }
+}
+
+#[test]
+fn leto_3d_strided_forward_matches_contiguous_reference() {
+    let n = 3;
+    let plan = DctDstPlan::new(n, RealTransformKind::DstIII).expect("valid plan");
+    let values: Vec<f64> = (0..(n * n * n))
+        .map(|idx| (idx as f64 * 0.51).sin())
+        .collect();
+    let dense = leto::Array3::from_shape_vec([n, n, n], values.clone()).expect("dense 3d");
+    let expected = plan
+        .forward_3d_leto(dense.view())
+        .expect("dense forward 3d");
+
+    let mut interleaved = Vec::with_capacity(values.len() * 2);
+    for value in values {
+        interleaved.push(value);
+        interleaved.push(-777.0);
+    }
+    let backing =
+        leto::Array3::from_shape_vec([n, n, n * 2], interleaved).expect("interleaved backing");
+    let strided = backing
+        .view()
+        .slice_with::<3>(&[
+            SliceArg::range(Some(0), Some(n as isize), 1),
+            SliceArg::range(Some(0), Some(n as isize), 1),
+            SliceArg::range(Some(0), Some((n * 2) as isize), 2),
+        ])
+        .expect("strided 3d view");
+
+    let actual = plan.forward_3d_leto(strided).expect("strided forward 3d");
+    for (actual, expected) in actual
+        .storage()
+        .as_slice()
+        .iter()
+        .zip(expected.storage().as_slice().iter())
+    {
+        assert_abs_diff_eq!(actual, expected, epsilon = 1.0e-12);
+    }
+}

@@ -8,6 +8,7 @@ pub mod forward;
 /// Internal conversion and validation helpers.
 /// Inverse transform implementations.
 pub mod inverse;
+mod separable;
 /// Typed storage transform implementations.
 pub mod typed;
 
