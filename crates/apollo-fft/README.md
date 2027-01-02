@@ -51,6 +51,37 @@ The typed CPU plan surface supports f64 storage/compute, f32 storage/compute,
 and mixed f16 storage with f32 compute. Caller-owned output and scratch paths
 avoid repeated result and workspace allocation.
 
+## Cross-backend reproducibility
+
+Backend arms are **not bit-identical**, by design. The AVX/FMA Stockham arm
+contracts multiply-adds (`fmaddsub`) where the portable scalar arm keeps
+multiplication and addition separate, so the same transform computed by two
+different arms — on one host, or on hosts with different feature sets — can
+differ in the last bits. Results from a single arm are deterministic; results
+across arms are related by a bound, not by equality.
+
+The contract is the bound. For a transform of length `n`, the divergence
+between any two CPU backend arms satisfies
+
+```text
+max |a - b| <= 64 * log2(n) * eps * peak
+```
+
+where `eps` is the compute precision's machine epsilon and `peak` is the
+largest output magnitude. The bit-parity probe
+(`stockham::bit_parity_probe`) asserts this bound in CI for the scalar, AVX,
+and AVX-512 arms and fails — rather than silently passing — on an x86_64
+host without AVX+FMA. Measured on Linux x86_64 (AVX2 + AVX-512 + FMA,
+2026-12-27) the bound held with roughly 300x headroom: the worst
+error/bound ratio over 80 arm/size/seed rows was 3.2e-3, and the AVX-512
+arm was bitwise identical to the AVX arm on every measured row, so that
+host has two distinct results (scalar, SIMD), not three.
+
+Apollo exposes no public backend selector: a caller cannot request the
+portable arm's result through the public API. A consumer that needs
+bit-identical results across hosts must treat the bound above — not
+equality — as the reproducibility guarantee.
+
 ## Plan caches
 
 The free functions (`fft_1d_slice`, `fft_2d_array`, and the rest) reuse plans

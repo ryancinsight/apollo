@@ -60,6 +60,33 @@ pub fn forward_inplace_with_radices<F: CompositeCache + ShortWinogradScalar + 's
     forward_inplace_with_tables(data, radices, &tables);
 }
 
+/// Test seam for the bit-parity probe: the forward composite with the flat
+/// path forced onto hermes' portable scalar backend, so composite sizes
+/// get the same scalar-vs-SIMD divergence measurement the Stockham probe
+/// gives power-of-two sizes. Only the flat branch (`n <= FUSE_THRESHOLD`)
+/// has a backend to force; larger transforms run the scalar adaptive code
+/// on every path and route to the ordinary core. Runs sequentially so the
+/// only difference from [`forward_inplace_with_radices`] is the backend
+/// arithmetic.
+#[cfg(test)]
+pub(crate) fn forward_inplace_with_radices_forced_scalar<F>(
+    data: &mut [Complex<F>],
+    radices: &[usize],
+) where
+    F: CompositeCache + ShortWinogradScalar + 'static,
+    hermes_simd::Scalar: hermes_simd::SimdKernel<F>,
+{
+    use crate::application::execution::kernel::tuning::FUSE_THRESHOLD;
+    let tables = F::cached_tables::<false>(radices);
+    if data.len() <= FUSE_THRESHOLD {
+        core::composite_flat_forced_scalar::<F, false>(data, radices, &tables, None);
+    } else {
+        core::composite_core_with_radices::<moirai::Sequential, F, false>(
+            data, radices, &tables, None,
+        );
+    }
+}
+
 pub(crate) fn forward_inplace_with_tables<F: CompositeCache + ShortWinogradScalar + 'static>(
     data: &mut [Complex<F>],
     radices: &[usize],

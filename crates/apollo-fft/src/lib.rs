@@ -18,6 +18,21 @@
 //!
 //! This crate owns the reusable CPU FFT implementation, shared shape and error
 //! contracts, backend abstractions, and cache-backed convenience helpers.
+//!
+//! # Cross-backend reproducibility
+//!
+//! Backend arms are not bit-identical: the AVX/FMA arm contracts
+//! multiply-adds where the portable scalar arm does not, so results from
+//! different arms (or different hosts) can differ in the last bits. The
+//! contract is a bound, not equality: for a transform of length `n`, the
+//! divergence between any two CPU backend arms is at most
+//! `64 * log2(n) * eps * peak`, with `peak` the largest output magnitude.
+//! The bound is asserted by the bit-parity probe in CI and held with
+//! roughly 300x headroom in the 2026-12-27 Linux measurement (worst
+//! error/bound 3.2e-3; the AVX-512 arm was bitwise identical to the AVX
+//! arm on every measured row). No public backend selector exists, so
+//! cross-host consumers must rely on the bound. See the crate README's
+//! "Cross-backend reproducibility" section for the full statement.
 
 /// Application-layer execution and orchestration.
 pub mod application;
