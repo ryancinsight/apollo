@@ -3,6 +3,29 @@ use super::PARALLEL_ROW_THRESHOLD;
 use crate::application::execution::kernel::mixed_radix::MixedRadixScalar;
 use crate::application::execution::layout::{layout_failure, square_failure};
 
+/// Chunk length (in complex samples) for parallel `radix2_split` gather/combine.
+const SPLIT_CHUNK: usize = 2048;
+
+fn combine_chunk<F: MixedRadixScalar<Complex = eunomia::Complex<F>>, const INVERSE: bool>(
+    even_c: &[F::Complex],
+    odd_c: &[F::Complex],
+    tw_c: &[F::Complex],
+    low_c: &mut [F::Complex],
+    high_c: &mut [F::Complex],
+) {
+    high_c.copy_from_slice(odd_c);
+    if INVERSE {
+        F::pointwise_mul_conj(high_c, tw_c);
+    } else {
+        F::pointwise_mul(high_c, tw_c);
+    }
+    for ((low, high), &e) in low_c.iter_mut().zip(high_c.iter_mut()).zip(even_c.iter()) {
+        let rotated = *high;
+        *low = e + rotated;
+        *high = e - rotated;
+    }
+}
+
 /// In-place four-step FFT for large power-of-two lengths.
 /// One radix-2 decimation in time, delegating both halves to the route above.
 ///
@@ -11,7 +34,30 @@ use crate::application::execution::layout::{layout_failure, square_failure};
 /// are even powers of two, which is exactly the shape the batched planar
 /// kernel wants, so an odd power pays one gather, two fast halves, and one
 /// combining pass rather than falling to a slower route entirely.
+#[cfg(not(test))]
 fn radix2_split<F: MixedRadixScalar<Complex = eunomia::Complex<F>>, const INVERSE: bool>(
+    child: &FourStepState<F>,
+    twiddles: &std::sync::OnceLock<std::sync::Arc<[F::Complex]>>,
+    data: &mut [F::Complex],
+    scratch: &mut [F::Complex],
+) {
+    radix2_split_impl::<F, INVERSE>(child, twiddles, data, scratch);
+}
+
+#[cfg(test)]
+pub(super) fn radix2_split<
+    F: MixedRadixScalar<Complex = eunomia::Complex<F>>,
+    const INVERSE: bool,
+>(
+    child: &FourStepState<F>,
+    twiddles: &std::sync::OnceLock<std::sync::Arc<[F::Complex]>>,
+    data: &mut [F::Complex],
+    scratch: &mut [F::Complex],
+) {
+    radix2_split_impl::<F, INVERSE>(child, twiddles, data, scratch);
+}
+
+fn radix2_split_impl<F: MixedRadixScalar<Complex = eunomia::Complex<F>>, const INVERSE: bool>(
     child: &FourStepState<F>,
     twiddles: &std::sync::OnceLock<std::sync::Arc<[F::Complex]>>,
     data: &mut [F::Complex],
@@ -19,6 +65,7 @@ fn radix2_split<F: MixedRadixScalar<Complex = eunomia::Complex<F>>, const INVERS
 ) {
     let n = data.len();
     let half = n / 2;
+    let parallel = n >= PARALLEL_ROW_THRESHOLD;
     // The forward stage-major table ends with the length-`n` stage, whose
     // `n / 2` entries are `W_N^j` in order; earlier stages occupy `n / 2 - 1`
     // slots. The inverse conjugates each entry at the multiply rather than
@@ -28,24 +75,99 @@ fn radix2_split<F: MixedRadixScalar<Complex = eunomia::Complex<F>>, const INVERS
     let combine = &twiddles[half - 1..n - 1];
 
     let (gathered, child_scratch) = scratch.split_at_mut(n);
-    for (j, pair) in data.chunks_exact(2).enumerate() {
-        gathered[j] = pair[0];
-        gathered[half + j] = pair[1];
-    }
     let (even, odd) = gathered.split_at_mut(half);
+    if parallel {
+        moirai::for_each_chunk_pair_mut_enumerated_with::<moirai::Parallel, _, _, _>(
+            even,
+            odd,
+            SPLIT_CHUNK,
+            |chunk_idx, even_c, odd_c| {
+                let base = chunk_idx * SPLIT_CHUNK * 2;
+                let src = &data[base..base + even_c.len() * 2];
+                for (j, pair) in src.chunks_exact(2).enumerate() {
+                    even_c[j] = pair[0];
+                    odd_c[j] = pair[1];
+                }
+            },
+        );
+    } else {
+        for (j, pair) in data.chunks_exact(2).enumerate() {
+            even[j] = pair[0];
+            odd[j] = pair[1];
+        }
+    }
     child.execute::<INVERSE, false>(even, child_scratch);
     child.execute::<INVERSE, false>(odd, child_scratch);
 
     let (low, high) = data.split_at_mut(half);
-    for j in 0..half {
-        let w = if INVERSE {
-            combine[j].conj()
-        } else {
-            combine[j]
-        };
-        let rotated = odd[j] * w;
-        low[j] = even[j] + rotated;
-        high[j] = even[j] - rotated;
+    if parallel {
+        moirai::for_each_chunk_pair_mut_enumerated_with::<moirai::Parallel, _, _, _>(
+            low,
+            high,
+            SPLIT_CHUNK,
+            |chunk_idx, low_c, high_c| {
+                let base = chunk_idx * SPLIT_CHUNK;
+                let end = base + low_c.len();
+                combine_chunk::<F, INVERSE>(
+                    &even[base..end],
+                    &odd[base..end],
+                    &combine[base..end],
+                    low_c,
+                    high_c,
+                );
+            },
+        );
+    } else {
+        for (chunk_idx, (low_c, high_c)) in low
+            .chunks_mut(SPLIT_CHUNK)
+            .zip(high.chunks_mut(SPLIT_CHUNK))
+            .enumerate()
+        {
+            let base = chunk_idx * SPLIT_CHUNK;
+            let end = base + low_c.len();
+            combine_chunk::<F, INVERSE>(
+                &even[base..end],
+                &odd[base..end],
+                &combine[base..end],
+                low_c,
+                high_c,
+            );
+        }
+    }
+}
+
+const TILE: usize = 16;
+
+pub(super) fn multiply_transpose_band<
+    F: MixedRadixScalar<Complex = eunomia::Complex<F>>,
+    const INVERSE: bool,
+>(
+    scratch: &[F::Complex],
+    tw_matrix: &[F::Complex],
+    out_band: &mut [F::Complex],
+    kk: usize,
+    n1: usize,
+    n2: usize,
+) {
+    let k_len = out_band.len() / n2;
+    debug_assert_eq!(out_band.len(), k_len * n2);
+    debug_assert!(kk + k_len <= n1);
+    for j in (0..n2).step_by(TILE) {
+        let j_end = (j + TILE).min(n2);
+        for r in j..j_end {
+            let src_row = r * n1;
+            for dc in 0..k_len {
+                let src_idx = src_row + kk + dc;
+                // SAFETY: r < n2 and kk + dc < n1 bound src_idx by n.
+                let val = unsafe { *scratch.get_unchecked(src_idx) };
+                // SAFETY: the cached matrix has n entries in the same
+                // n2-by-n1 layout as scratch.
+                let tw = unsafe { *tw_matrix.get_unchecked(src_idx) };
+                let tw = if INVERSE { tw.conj() } else { tw };
+                // SAFETY: dc < k_len and r < n2 bound dc * n2 + r by out_band.len().
+                unsafe { *out_band.get_unchecked_mut(dc * n2 + r) = val * tw };
+            }
+        }
     }
 }
 
@@ -175,25 +297,31 @@ fn decompose<F: MixedRadixScalar<Complex = eunomia::Complex<F>>, const INVERSE: 
     // Destination: data[k * n2 + j] giving N1 rows of N2 elements for step 4.
     #[cfg(test)]
     let phase = super::profile::Phase::MultiplyTranspose.start();
-    const TILE: usize = 16;
-    for j in (0..n2).step_by(TILE) {
-        for kk in (0..n1).step_by(TILE) {
-            let j_end = (j + TILE).min(n2);
-            let k_end = (kk + TILE).min(n1);
-            for r in j..j_end {
-                let src_row = r * n1;
-                for c in kk..k_end {
-                    // SAFETY: r < n2 and c < n1 bound src_row + c by n.
-                    let val = unsafe { *scratch.get_unchecked(src_row + c) };
-                    // SAFETY: the cached matrix has n entries in the same
-                    // n2-by-n1 layout as scratch.
-                    let tw = unsafe { *tw_matrix.get_unchecked(src_row + c) };
-                    let tw = if INVERSE { tw.conj() } else { tw };
-                    // SAFETY: c < n1 and r < n2 bound c*n2 + r by n;
-                    // the exclusive data borrow is disjoint from scratch.
-                    unsafe { *data.get_unchecked_mut(c * n2 + r) = val * tw };
-                }
-            }
+    if parallel {
+        moirai::for_each_chunk_mut_enumerated_with::<moirai::Parallel, _, _>(
+            data,
+            TILE * n2,
+            |band_idx, out_band| {
+                multiply_transpose_band::<F, INVERSE>(
+                    scratch,
+                    tw_matrix,
+                    out_band,
+                    band_idx * TILE,
+                    n1,
+                    n2,
+                );
+            },
+        );
+    } else {
+        for (band_idx, out_band) in data.chunks_mut(TILE * n2).enumerate() {
+            multiply_transpose_band::<F, INVERSE>(
+                scratch,
+                tw_matrix,
+                out_band,
+                band_idx * TILE,
+                n1,
+                n2,
+            );
         }
     }
     #[cfg(test)]
