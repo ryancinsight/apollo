@@ -57,20 +57,19 @@ fn expired_weak_fft_tables_reclaim_live_bytes() {
     release_thread_local_scratch();
     let baseline = LIVE_BYTES.load(Ordering::Relaxed);
 
-    // 1 << 18 Complex64 twiddles exceed the 512 KiB strong pow2 cap (~4 MiB),
+    // 1 << 18 Complex64 twiddles exceed the 512 KiB strong pow2 cap,
     // and 131_071 is a large prime exercising Rader/Bluestein weak caches.
-    let mut peak = baseline;
-    for len in [1 << 18, 131_071] {
-        let plan = FftPlan1D::<f64>::new(Shape1D::new(len).expect("valid shape"));
-        let current = LIVE_BYTES.load(Ordering::Relaxed);
-        if current > peak {
-            peak = current;
-        }
-        drop(plan);
-    }
+    // On macOS ARM the combined plan peak is ~1 MiB (vs >= 4 MiB on x86-64).
+    let plans: Vec<_> = [1 << 18, 131_071]
+        .into_iter()
+        .map(|len| FftPlan1D::<f64>::new(Shape1D::new(len).expect("valid shape")))
+        .collect();
+    let peak = LIVE_BYTES.load(Ordering::Relaxed);
+    let allocated = peak - baseline;
+    drop(plans);
     assert!(
-        peak - baseline >= 2 * 1024 * 1024,
-        "expected large plans to allocate >= 2 MiB (baseline={baseline}, peak={peak})"
+        allocated >= 512 * 1024,
+        "expected large plans to allocate >= 512 KiB (baseline={baseline}, peak={peak})"
     );
 
     clear_plan_caches();
@@ -84,7 +83,7 @@ fn expired_weak_fft_tables_reclaim_live_bytes() {
     let after = LIVE_BYTES.load(Ordering::Relaxed);
     let retained = after - baseline;
     assert!(
-        retained < 512 * 1024,
-        "expired weak FFT table payloads stayed allocated (baseline={baseline}, peak={peak}, after={after}, retained={retained})"
+        retained < 256 * 1024 && retained * 4 < allocated,
+        "expired weak FFT table payloads stayed allocated (baseline={baseline}, peak={peak}, after={after}, allocated={allocated}, retained={retained})"
     );
 }
