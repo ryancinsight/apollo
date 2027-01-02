@@ -80,6 +80,7 @@ impl StftPlan {
     }
 
     fn build(frame_len: usize, hop_len: usize, window: Array1<f64>) -> Self {
+        super::scratch_hook::ensure_registered();
         let fft_plan = FftPlan1D::<f64>::new(
             Shape1D::new(frame_len).expect("STFT frame length must be valid"),
         );
