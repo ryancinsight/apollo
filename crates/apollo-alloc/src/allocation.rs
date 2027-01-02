@@ -1,4 +1,6 @@
-use std::alloc::{alloc, dealloc, Layout};
+use mnemosyne::Mnemosyne;
+use mnemosyne_core::constants::SEGMENT_SIZE;
+use std::alloc::{GlobalAlloc, Layout};
 use std::ptr::NonNull;
 
 pub(crate) const PAGE_ALIGNMENT: usize = 4096;
@@ -24,25 +26,36 @@ impl Allocation {
         let bytes = len
             .checked_mul(core::mem::size_of::<T>())
             .expect("invariant: lane buffer size fits usize");
+        // For an alignment A above the provider limit P, the P-aligned base
+        // needs at most A - P extra bytes because P divides A.
+        let required = PAGE_ALIGNMENT.max(alignment);
+        let provided = required.min(SEGMENT_SIZE);
         let layout = Layout::from_size_align(
             bytes
-                .checked_add(PAGE_ALIGNMENT)
+                .checked_add(PAGE_ALIGNMENT + (required - provided))
                 .expect("invariant: lane overallocation fits usize"),
-            PAGE_ALIGNMENT.max(alignment),
+            provided,
         )
         .expect("invariant: lane allocation size fits isize");
         // SAFETY: `layout` has non-zero size and valid alignment. Successful
         // allocation is exclusively owned here until deallocated by Drop.
-        let base = unsafe { alloc(layout) };
+        let base = unsafe { Mnemosyne.alloc(layout) };
         let allocation = Self {
             base: NonNull::new(base).expect("invariant: lane backing allocation succeeds"),
             layout,
         };
-        // SAFETY: lane < 4096 and len * size_of::<T>() + 4096 is the layout
-        // size, so both the start and the full element span stay in bounds.
-        // Rust alignments are powers of two: max(page, T alignment) is a
-        // multiple of both, and lane is a multiple of T's alignment.
-        let data = unsafe { allocation.base.add(lane).cast() };
+        let padding = if required > provided {
+            allocation.base.as_ptr().align_offset(required)
+        } else {
+            0
+        };
+        assert!(
+            padding <= required - provided,
+            "alignment exceeds reserved space"
+        );
+        // SAFETY: padding + lane + bytes < layout.size(). The rounded start
+        // is page- and T-aligned, and lane preserves the element alignment.
+        let data = unsafe { allocation.base.add(padding + lane).cast() };
         (allocation, data)
     }
 }
@@ -51,6 +64,6 @@ impl Drop for Allocation {
     fn drop(&mut self) {
         // SAFETY: this is the live allocator pointer/layout pair, freed once
         // after element destruction (also when an element destructor unwinds).
-        unsafe { dealloc(self.base.as_ptr(), self.layout) };
+        unsafe { Mnemosyne.dealloc(self.base.as_ptr(), self.layout) };
     }
 }

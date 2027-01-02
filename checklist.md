@@ -1,5 +1,10 @@
 # Apollo Checklist
 
+Active sprint target `apollo-alloc 0.17.2` [patch]
+
+- [x] [patch] #856 Verify matching Mnemosyne base pointers across threads and after allocator thread exit, including empty storage.
+- [ ] [patch] Verify hosted checks and integration on main for #856.
+
 Completed sprint target [`apollo-nufft 0.13.1`](https://github.com/ryancinsight/apollo/releases/tag/apollo-nufft-v0.13.1) [patch]
 
 - [x] [patch] [#783](https://github.com/ryancinsight/apollo/issues/783) Check local work, memory, reuse, adjoint consistency and public Fourier outputs on Metal. [Evidence](gap_audit.md#local-wgpu-nufft-gridding)
