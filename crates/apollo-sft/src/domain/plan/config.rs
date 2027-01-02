@@ -53,7 +53,11 @@ impl SparseFftConfig {
         Ok(Self {
             n,
             k,
-            bucket_count: (4 * k).next_power_of_two().min(n),
+            bucket_count: k
+                .saturating_mul(4)
+                .checked_next_power_of_two()
+                .unwrap_or(n)
+                .min(n),
             trials: (n.ilog2() as usize + 1).max(4),
             threshold: 0.0,
             route: RecoveryRoute::DenseTopK,
@@ -134,5 +138,25 @@ impl SparseFftConfig {
     #[must_use]
     pub const fn route(self) -> RecoveryRoute {
         self.route
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::SparseFftConfig;
+
+    #[test]
+    fn bucket_count_clamps_to_n_when_k_saturates() {
+        let cfg = SparseFftConfig::new(16, usize::MAX).expect("valid config");
+        assert_eq!(cfg.bucket_count(), 16);
+
+        let boundary = SparseFftConfig::new(16, usize::MAX / 4 + 1).expect("valid config");
+        assert_eq!(boundary.bucket_count(), 16);
+    }
+
+    #[test]
+    fn bucket_count_rounds_up_four_times_k_within_n() {
+        let cfg = SparseFftConfig::new(64, 3).expect("valid config");
+        assert_eq!(cfg.bucket_count(), 16);
     }
 }

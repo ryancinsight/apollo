@@ -90,6 +90,8 @@ mod plan;
 mod storage;
 
 #[cfg(test)]
+mod ranking_tests;
+#[cfg(test)]
 mod tests;
 
 pub use plan::{SparseFftPlan, SparseLetoSpectrum};
