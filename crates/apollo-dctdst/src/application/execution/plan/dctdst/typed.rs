@@ -28,11 +28,13 @@ pub fn release_typed_scratch() {
 }
 
 /// Release every thread-local scratch pool this crate owns on the calling
-/// thread: the typed workspaces, the direct-basis pool, and the fast-kernel
-/// complex pool. The third slice of APOLLO-MEM-SIBLING-THREAD-SCRATCH,
-/// following the apollo-fwht and apollo-gft precedents.
+/// thread: the typed workspaces, the separable 2D/3D pools, the direct-basis
+/// pool, and the fast-kernel complex pool. The third slice of
+/// APOLLO-MEM-SIBLING-THREAD-SCRATCH, following the apollo-fwht and apollo-gft
+/// precedents.
 pub fn release_scratch() {
     release_typed_scratch();
+    super::separable::release_separable_scratch();
     crate::infrastructure::kernel::direct::release_direct_scratch();
     crate::infrastructure::kernel::fast::release_fast_scratch();
 }

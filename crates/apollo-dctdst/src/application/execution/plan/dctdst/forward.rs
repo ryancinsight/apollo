@@ -1,3 +1,4 @@
+use super::separable::TransformDirection;
 use super::DctDstPlan;
 use crate::domain::contracts::error::{DctDstError, DctDstResult};
 use crate::domain::metadata::kind::RealTransformKind;
@@ -7,7 +8,7 @@ use crate::infrastructure::kernel::fast::{
     FAST_THRESHOLD,
 };
 use apollo_dctdst_core::dct3;
-use leto::{Array, Array2, Array3, MnemosyneStorage, Storage, StorageMut};
+use leto::{Array, Array2, Array3, Storage, StorageMut};
 
 impl DctDstPlan {
     /// Execute the forward transform and return allocated coefficients.
@@ -63,11 +64,7 @@ impl DctDstPlan {
         &self,
         input: leto::ArrayView2<'_, f64>,
     ) -> DctDstResult<leto::Array<f64, leto::MnemosyneStorage<f64>, 2>> {
-        let input = input.to_contiguous();
-        let n = self.len();
-        let mut output = Array::<f64, MnemosyneStorage<f64>, 2>::zeros_mnemosyne([n, n]);
-        self.forward_2d_into(&input, &mut output)?;
-        Ok(output)
+        self.transform_2d_leto(input, TransformDirection::Forward)
     }
 
     /// Execute a separable 2D forward transform into caller-owned output.
@@ -79,36 +76,7 @@ impl DctDstPlan {
         input: &Array<f64, S, 2>,
         output: &mut Array<f64, SO, 2>,
     ) -> DctDstResult<()> {
-        let n = self.len();
-        if input.shape() != [n, n] || output.shape() != [n, n] {
-            return Err(DctDstError::LengthMismatch);
-        }
-
-        let mut stage = Array2::<f64>::zeros([n, n]);
-        let mut line_in = vec![0.0_f64; n];
-        let mut line_out = vec![0.0_f64; n];
-
-        for i in 0..n {
-            for j in 0..n {
-                line_in[j] = input[[i, j]];
-            }
-            self.forward_into(&line_in, &mut line_out)?;
-            for j in 0..n {
-                stage[[i, j]] = line_out[j];
-            }
-        }
-
-        for j in 0..n {
-            for i in 0..n {
-                line_in[i] = stage[[i, j]];
-            }
-            self.forward_into(&line_in, &mut line_out)?;
-            for i in 0..n {
-                output[[i, j]] = line_out[i];
-            }
-        }
-
-        Ok(())
+        self.transform_2d_into(input, output, TransformDirection::Forward)
     }
 
     /// Execute a separable 3D forward transform over a cubic `N x N x N` field.
@@ -132,11 +100,7 @@ impl DctDstPlan {
         &self,
         input: leto::ArrayView3<'_, f64>,
     ) -> DctDstResult<leto::Array<f64, leto::MnemosyneStorage<f64>, 3>> {
-        let input = input.to_contiguous();
-        let n = self.len();
-        let mut output = Array::<f64, MnemosyneStorage<f64>, 3>::zeros_mnemosyne([n, n, n]);
-        self.forward_3d_into(&input, &mut output)?;
-        Ok(output)
+        self.transform_3d_leto(input, TransformDirection::Forward)
     }
 
     /// Execute a separable 3D forward transform into caller-owned output.
@@ -148,53 +112,7 @@ impl DctDstPlan {
         input: &Array<f64, S, 3>,
         output: &mut Array<f64, SO, 3>,
     ) -> DctDstResult<()> {
-        let n = self.len();
-        if input.shape() != [n, n, n] || output.shape() != [n, n, n] {
-            return Err(DctDstError::LengthMismatch);
-        }
-
-        let mut stage1 = Array3::<f64>::zeros([n, n, n]);
-        let mut stage2 = Array3::<f64>::zeros([n, n, n]);
-        let mut line_in = vec![0.0_f64; n];
-        let mut line_out = vec![0.0_f64; n];
-
-        for i in 0..n {
-            for j in 0..n {
-                for k in 0..n {
-                    line_in[k] = input[[i, j, k]];
-                }
-                self.forward_into(&line_in, &mut line_out)?;
-                for k in 0..n {
-                    stage1[[i, j, k]] = line_out[k];
-                }
-            }
-        }
-
-        for i in 0..n {
-            for k in 0..n {
-                for j in 0..n {
-                    line_in[j] = stage1[[i, j, k]];
-                }
-                self.forward_into(&line_in, &mut line_out)?;
-                for j in 0..n {
-                    stage2[[i, j, k]] = line_out[j];
-                }
-            }
-        }
-
-        for j in 0..n {
-            for k in 0..n {
-                for i in 0..n {
-                    line_in[i] = stage2[[i, j, k]];
-                }
-                self.forward_into(&line_in, &mut line_out)?;
-                for i in 0..n {
-                    output[[i, j, k]] = line_out[i];
-                }
-            }
-        }
-
-        Ok(())
+        self.transform_3d_into(input, output, TransformDirection::Forward)
     }
 
     /// Execute the forward transform into a caller-supplied buffer.

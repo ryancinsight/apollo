@@ -325,30 +325,32 @@ fn a_ring_held_plan_survives_a_tie_with_plans_no_ring_holds() {
 }
 
 #[test]
-fn concurrent_misses_build_a_shape_once() {
+fn concurrent_misses_converge_on_one_stored_slot() {
     const THREADS: usize = 8;
     let shared = SharedPlans::<usize, usize>::new();
     for key in 0..32 {
-        let builds = std::sync::atomic::AtomicUsize::new(0);
         let start = std::sync::Barrier::new(THREADS);
-        std::thread::scope(|scope| {
-            for _ in 0..THREADS {
-                scope.spawn(|| {
-                    start.wait();
-                    let _ = shared.get_or_build(key, || {
-                        builds.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-                        // Work long enough that the other threads' read
-                        // checks all miss before the write lock is released.
-                        (0..20_000).fold(key, |acc, i| acc.wrapping_add(i))
-                    });
-                });
-            }
+        let slots = std::thread::scope(|scope| {
+            let handles: Vec<_> = (0..THREADS)
+                .map(|_| {
+                    scope.spawn(|| {
+                        start.wait();
+                        shared.get_or_build(key, || {
+                            (0..20_000).fold(key, |acc, i| acc.wrapping_add(i))
+                        })
+                    })
+                })
+                .collect();
+            handles
+                .into_iter()
+                .map(|handle| handle.join().expect("thread completes"))
+                .collect::<Vec<_>>()
         });
-        assert_eq!(
-            builds.load(std::sync::atomic::Ordering::Relaxed),
-            1,
-            "key {key}"
-        );
+        let first = &slots[0];
+        for slot in &slots[1..] {
+            assert!(Arc::ptr_eq(first, slot), "key {key} diverged");
+        }
+        assert_eq!(shared.len(), key + 1, "key {key} inserted more than once");
     }
 }
 

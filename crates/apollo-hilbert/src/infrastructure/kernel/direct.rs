@@ -8,9 +8,10 @@
 //! `apollo-radon::infrastructure::kernel::filter`.
 
 use crate::domain::contracts::error::{HilbertError, HilbertResult};
-use apollo_fft::{FftPlan1D, Shape1D};
+use apollo_fft::{FftPlan1D, PlanCacheProvider, Shape1D};
 use eunomia::Complex64;
 use moirai::ParallelSliceMut;
+use std::sync::Arc;
 
 thread_local! {
     static QUADRATURE_ANALYTIC_SCRATCH: mnemosyne::scratch::ScratchPool<Complex64> = const { mnemosyne::scratch::ScratchPool::new() };
@@ -82,6 +83,11 @@ pub fn analytic_signal(signal: &[f64]) -> HilbertResult<Vec<Complex64>> {
     Ok(analytic)
 }
 
+fn cached_fft_plan(len: usize) -> Arc<FftPlan1D<f64>> {
+    let shape = Shape1D::new(len).expect("non-empty Hilbert signal length");
+    <f64 as PlanCacheProvider>::get_1d_plan(shape)
+}
+
 /// Compute the analytic signal `x[n] + i H{x}[n]` into caller-owned storage.
 pub fn analytic_signal_into(signal: &[f64], output: &mut [Complex64]) -> HilbertResult<()> {
     if output.len() != signal.len() {
@@ -91,8 +97,7 @@ pub fn analytic_signal_into(signal: &[f64], output: &mut [Complex64]) -> Hilbert
         return Err(HilbertError::EmptySignal);
     }
 
-    let shape = Shape1D::new(signal.len()).expect("non-empty Hilbert signal length");
-    let plan = FftPlan1D::<f64>::new(shape);
+    let plan = cached_fft_plan(signal.len());
     write_real_input(signal, output);
     plan.forward_complex_slice_inplace(output);
     apply_analytic_mask(output);
@@ -360,5 +365,21 @@ mod tests {
             hilbert_transform_into(&signal, &mut output),
             Err(HilbertError::LengthMismatch)
         ));
+    }
+
+    #[test]
+    fn analytic_signal_into_reuses_cached_fft_plan() {
+        let len = 32;
+        let first = cached_fft_plan(len);
+        let signal: Vec<f64> = (0..len)
+            .map(|n| (std::f64::consts::TAU * n as f64 / len as f64).cos())
+            .collect();
+        let mut output = vec![Complex64::new(0.0, 0.0); len];
+
+        analytic_signal_into(&signal, &mut output).expect("first analytic");
+        analytic_signal_into(&signal, &mut output).expect("second analytic");
+        let second = cached_fft_plan(len);
+
+        assert!(Arc::ptr_eq(&first, &second));
     }
 }
