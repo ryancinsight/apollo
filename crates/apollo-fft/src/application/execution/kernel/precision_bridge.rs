@@ -110,6 +110,16 @@ where
     });
 }
 
+/// Releases idle `Complex32` precision-bridge scratch held by the current thread.
+pub(crate) fn release_thread_local_scratch() {
+    COMPLEX32_BRIDGE_SCRATCH.with(ScratchPool::release);
+}
+
+#[cfg(test)]
+pub(crate) fn thread_local_scratch_capacity() -> usize {
+    COMPLEX32_BRIDGE_SCRATCH.with(ScratchPool::capacity)
+}
+
 #[cfg(test)]
 mod tests {
     use super::{Complex, Complex32, Complex32Bridge};
@@ -205,5 +215,17 @@ mod tests {
                 "lane {index} did not survive the round trip"
             );
         }
+    }
+
+    #[test]
+    fn crate_release_reclaims_precision_bridge_scratch() {
+        crate::release_thread_local_scratch();
+        let mut data = vec![Complex::new(F16::ONE, F16::ZERO); 64];
+        super::run_via_complex32(&mut data, |buf| {
+            buf[0] = Complex32::new(2.0, -1.0);
+        });
+        assert!(crate::thread_local_scratch_capacity() > 0);
+        crate::release_thread_local_scratch();
+        assert_eq!(crate::thread_local_scratch_capacity(), 0);
     }
 }
